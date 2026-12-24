@@ -1,0 +1,239 @@
+<script setup lang="uts">
+  import { request, statusLabel, fmtTime } from '../../common/api.uts'
+
+  const taskId = ref<number>(0)
+  const task = ref<any>(null)
+  const qrToken = ref<string>('')
+  const progress = ref<number>(0.08)
+  const message = ref<string>('')
+  const errorMsg = ref<string>('')
+  const busy = ref<boolean>(false)
+  const hasSign = ref<boolean>(false)
+  let lastX : number = 0
+  let lastY : number = 0
+
+  async function load() : Promise<void> {
+    try {
+      task.value = await request('/tasks/' + taskId.value)
+      const points : Array<any> = task.value.tracking as Array<any>
+      if (points.length > 0) progress.value = Math.min(0.92, 0.08 + points.length * 0.06)
+    } catch (e : any) {
+      errorMsg.value = e.message
+    }
+  }
+
+  onLoad((options : any) => {
+    taskId.value = Number(options.id)
+    load()
+  })
+
+  /** 扫码认定：调用 uni.scanCode 获取校车二维码并校验 */
+  function scanBus() : void {
+    uni.scanCode({
+      onlyFromCamera: false,
+      success: (res : any) => {
+        qrToken.value = res.result
+        message.value = '已识别校车二维码：' + res.result
+      },
+      fail: () => {
+        errorMsg.value = '扫码取消或失败，可手动输入二维码标识'
+      }
+    })
+  }
+
+  function simulateScan() : void {
+    qrToken.value = task.value.qr_token
+    message.value = '已模拟扫描本任务车载二维码：' + task.value.qr_token
+  }
+
+  async function verify() : Promise<void> {
+    errorMsg.value = ''
+    busy.value = true
+    try {
+      const res : any = await request('/tasks/' + taskId.value + '/verify', 'POST', { qrToken: qrToken.value })
+      message.value = res.message
+      await load()
+    } catch (e : any) {
+      errorMsg.value = e.message
+    } finally {
+      busy.value = false
+    }
+  }
+
+  /** 路线跟踪上报：offsetMeters > 0 时模拟偏离路线触发报警 */
+  async function report(offsetMeters : number) : Promise<void> {
+    errorMsg.value = ''
+    busy.value = true
+    try {
+      const res : any = await request('/tasks/' + taskId.value + '/simulate', 'POST', {
+        progress: progress.value,
+        offsetMeters: offsetMeters
+      })
+      message.value = res.alarm ? '⚠ ' + res.alarmMessage : '位置已上报，当前偏离 ' + res.deviation + ' 米'
+      progress.value = Math.min(0.95, progress.value + 0.08)
+      await load()
+    } catch (e : any) {
+      errorMsg.value = e.message
+    } finally {
+      busy.value = false
+    }
+  }
+
+  /** 设备 GPS 定位上报 */
+  function reportGps() : void {
+    uni.getLocation({
+      type: 'gcj02',
+      success: async (loc : any) => {
+        try {
+          const res : any = await request('/tasks/' + taskId.value + '/tracking', 'POST', {
+            lat: loc.latitude,
+            lng: loc.longitude,
+            speed: loc.speed || 0
+          })
+          message.value = res.alarm ? '⚠ ' + res.alarmMessage : 'GPS 已上报，偏离 ' + res.deviation + ' 米'
+          await load()
+        } catch (e : any) {
+          errorMsg.value = e.message
+        }
+      },
+      fail: () => {
+        report(0)
+      }
+    })
+  }
+
+  /** 手写签名画布 */
+  function touchStart(e : any) : void {
+    lastX = e.touches[0].x
+    lastY = e.touches[0].y
+    hasSign.value = true
+  }
+  function touchMove(e : any) : void {
+    const ctx : any = uni.createCanvasContext('signCanvas', this)
+    ctx.setStrokeStyle('#0F172A')
+    ctx.setLineWidth(4)
+    ctx.setLineCap('round')
+    ctx.beginPath()
+    ctx.moveTo(lastX, lastY)
+    ctx.lineTo(e.touches[0].x, e.touches[0].y)
+    ctx.stroke()
+    ctx.draw(true)
+    lastX = e.touches[0].x
+    lastY = e.touches[0].y
+  }
+  function clearSign() : void {
+    const ctx : any = uni.createCanvasContext('signCanvas', this)
+    ctx.clearRect(0, 0, 600, 300)
+    ctx.draw(true)
+    hasSign.value = false
+  }
+
+  async function completeTask() : Promise<void> {
+    if (!hasSign.value) {
+      errorMsg.value = '请先手写签名后再完成任务'
+      return
+    }
+    busy.value = true
+    try {
+      const temp : any = await new Promise((resolve, reject) => {
+        uni.canvasToTempFilePath({
+          canvasId: 'signCanvas',
+          success: (r : any) => resolve(r.tempFilePath),
+          fail: (e : any) => reject(new Error(e.errMsg))
+        }, this)
+      }) as any
+      const base64 : string = await new Promise((resolve, reject) => {
+        uni.getFileSystemManager().readFile({
+          filePath: temp as string,
+          encoding: 'base64',
+          success: (r : any) => resolve('data:image/png;base64,' + r.data),
+          fail: (e : any) => reject(new Error(e.errMsg))
+        })
+      }) as string
+      const res : any = await request('/tasks/' + taskId.value + '/complete', 'POST', { signature: base64 })
+      message.value = res.message
+      await load()
+    } catch (e : any) {
+      errorMsg.value = e.message
+    } finally {
+      busy.value = false
+    }
+  }
+</script>
+
+<template>
+  <view v-if="task != null" class="page">
+    <view class="info-card">
+      <view class="row"><text class="k">任务编号</text><text class="v">{{ task.task_no }}</text></view>
+      <view class="row"><text class="k">运行路线</text><text class="v">{{ task.route_name }}</text></view>
+      <view class="row"><text class="k">接送校车</text><text class="v">{{ task.plate_no }}</text></view>
+      <view class="row"><text class="k">指派司机</text><text class="v">{{ task.driver_name }}</text></view>
+      <view class="row"><text class="k">计划时间</text><text class="v">{{ fmtTime(task.planned_start) }} ~ {{ fmtTime(task.planned_end) }}</text></view>
+      <view class="row"><text class="k">任务状态</text><text class="v blue">{{ statusLabel(task.status) }}</text></view>
+    </view>
+
+    <text v-if="message.length > 0" class="msg">{{ message }}</text>
+    <text v-if="errorMsg.length > 0" class="err">{{ errorMsg }}</text>
+
+    <!-- 第一步：扫码认定 -->
+    <view v-if="task.status == 'pending'" class="card">
+      <text class="step">第一步：扫描校车二维码认定任务</text>
+      <text class="hint">扫码校验车载二维码与任务分配校车是否一致</text>
+      <button class="btn-ghost" @click="scanBus">打开扫码</button>
+      <button class="btn-link" @click="simulateScan">模拟扫码（演示）</button>
+      <input class="input" v-model="qrToken" placeholder="二维码标识，可扫码自动填入" />
+      <button class="btn-primary" :disabled="busy" @click="verify">确认认定并启动跟踪</button>
+    </view>
+
+    <!-- 第二步：路线跟踪与偏离报警 -->
+    <view v-if="task.status == 'in_progress'" class="card">
+      <text class="step">第二步：路线跟踪与偏离报警</text>
+      <text class="hint">当前偏离：{{ task.last_position == null ? 0 : task.last_position.deviation }} 米（阈值 80 米）</text>
+      <text v-for="(a, i) in (task.alarms as Array<any>).slice(0, 3)" :key="i" class="alarm">{{ a.message }}</text>
+      <view class="btn-row">
+        <button class="btn-primary" :disabled="busy" @click="report(0)">正常上报</button>
+        <button class="btn-danger" :disabled="busy" @click="report(220)">模拟偏离</button>
+      </view>
+      <button class="btn-ghost" :disabled="busy" @click="reportGps">使用 GPS 上报</button>
+    </view>
+
+    <!-- 第三步：手写签名 -->
+    <view v-if="task.status == 'in_progress'" class="card">
+      <text class="step">第三步：手写签名完成任务</text>
+      <text class="hint">签名是任务完成的必要凭证</text>
+      <canvas canvas-id="signCanvas" class="sign" @touchstart="touchStart" @touchmove="touchMove"></canvas>
+      <text class="btn-link" @click="clearSign">清除重签</text>
+      <button class="btn-primary" :disabled="busy" @click="completeTask">提交签名并结束任务</button>
+    </view>
+
+    <view v-if="task.status == 'completed'" class="card">
+      <text class="step done">任务已完成</text>
+      <text class="hint">完成时间：{{ task.completed_at }}</text>
+      <text class="hint">累计偏离报警：{{ (task.alarms as Array<any>).length }} 次</text>
+    </view>
+  </view>
+</template>
+
+<style>
+  .page { padding: 24rpx; min-height: 100vh; background-color: #F8FAFC; }
+  .info-card, .card { background-color: #FFFFFF; border: 2rpx solid #E2E8F0; border-radius: 20rpx; padding: 28rpx; margin-bottom: 20rpx; }
+  .row { display: flex; justify-content: space-between; padding: 10rpx 0; font-size: 26rpx; }
+  .k { color: #64748B; }
+  .v { color: #0F172A; font-weight: 600; }
+  .blue { color: #2563EB; }
+  .step { display: block; font-size: 30rpx; font-weight: 700; color: #0F172A; }
+  .done { color: #059669; }
+  .hint { display: block; font-size: 22rpx; color: #64748B; margin-top: 12rpx; }
+  .msg { display: block; padding: 20rpx; background-color: #ECFDF5; color: #047857; border-radius: 12rpx; font-size: 24rpx; margin-bottom: 20rpx; }
+  .err { display: block; padding: 20rpx; background-color: #FEF2F2; color: #DC2626; border-radius: 12rpx; font-size: 24rpx; margin-bottom: 20rpx; }
+  .alarm { display: block; margin-top: 12rpx; padding: 14rpx; background-color: #FEF2F2; color: #DC2626; border-radius: 10rpx; font-size: 22rpx; }
+  .input { margin-top: 20rpx; padding: 18rpx; border: 2rpx solid #CBD5E1; border-radius: 12rpx; font-size: 24rpx; }
+  .btn-primary { margin-top: 24rpx; background-color: #2563EB; color: #FFFFFF; border-radius: 14rpx; font-size: 28rpx; }
+  .btn-ghost { margin-top: 20rpx; background-color: #FFFFFF; color: #334155; border: 2rpx solid #CBD5E1; border-radius: 14rpx; font-size: 26rpx; }
+  .btn-danger { background-color: #FEF2F2; color: #DC2626; border: 2rpx solid #FECACA; border-radius: 14rpx; font-size: 26rpx; flex: 1; }
+  .btn-row { display: flex; gap: 16rpx; margin-top: 20rpx; }
+  .btn-row .btn-primary { flex: 1; margin-top: 0; }
+  .btn-row .btn-danger { margin-top: 0; }
+  .btn-link { display: block; text-align: right; color: #2563EB; font-size: 22rpx; margin-top: 16rpx; }
+  .sign { width: 100%; height: 300rpx; margin-top: 20rpx; background-color: #FFFFFF; border: 4rpx dashed #CBD5E1; border-radius: 12rpx; }
+</style>

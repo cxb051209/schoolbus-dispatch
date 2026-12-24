@@ -1,0 +1,22 @@
+# Render Blueprint：连接 GitHub 仓库后自动创建 Web Service
+# 单端口同时提供 后台管理端(/)、司机端(/driver/)、REST API(/api)
+services:
+  - type: web
+    name: schoolbus-dispatch
+    runtime: node
+    plan: free
+    buildCommand: npm run install:all && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: 20
+      # 首次部署自动生成随机 JWT 密钥
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DEVIATION_THRESHOLD_M
+        value: 80
+      # 免费实例无持久磁盘：重启后 SQLite 自动重建为种子数据（演示够用）
+      # 如需持久化，升级付费实例并挂载 Disk，再将 DATA_DIR 设为挂载路径
+      - key: DATA_DIR
+        value: /opt/render/project/src/server/data

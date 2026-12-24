@@ -1,0 +1,15 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html, body, #app { min-height: 100%; }
+body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }
+
+@layer components {
+  .d-card { @apply bg-white border border-slate-200 rounded-xl; }
+  .d-btn { @apply inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-sm font-medium rounded-lg transition-colors border; }
+  .d-btn-primary { @apply d-btn bg-brand-600 text-white border-brand-600 active:bg-brand-700; }
+  .d-btn-ghost { @apply d-btn bg-white text-slate-700 border-slate-300 active:bg-slate-50; }
+  .d-input { @apply w-full px-3 py-2.5 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500; }
+  .d-badge { @apply inline-flex items-center px-2 py-0.5 text-xs font-medium rounded; }
+}

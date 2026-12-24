@@ -1,0 +1,17 @@
+{
+  "name": "schoolbus-dispatch",
+  "version": "1.0.0",
+  "private": true,
+  "description": "校车接送任务管理系统 - 前后端分离课程设计",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "install:all": "npm --prefix server install --include=dev && npm --prefix admin install --include=dev && npm --prefix driver-h5 install --include=dev",
+    "dev:server": "npm --prefix server run dev",
+    "dev:admin": "npm --prefix admin run dev",
+    "dev:driver": "npm --prefix driver-h5 run dev",
+    "build": "npm --prefix server run build && npm --prefix admin run build && npm --prefix driver-h5 run build",
+    "start": "npm --prefix server run start"
+  }
+}

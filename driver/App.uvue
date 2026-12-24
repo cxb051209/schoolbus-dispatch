@@ -1,0 +1,14 @@
+<script setup lang="uts">
+  onLaunch(() => {
+    console.log('校车接送司机端启动')
+  })
+</script>
+
+<template></template>
+
+<style>
+  page {
+    background-color: #F8FAFC;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+</style>

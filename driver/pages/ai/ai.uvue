@@ -1,0 +1,81 @@
+<script setup lang="uts">
+  import { request } from '../../common/api.uts'
+
+  interface ChatMsg {
+    role : string
+    text : string
+  }
+
+  const messages = ref<Array<ChatMsg>>([
+    { role: 'ai', text: '你好，我是校车接送任务智能查询助手，可以查询你本人的接送任务、路线与偏离报警。' }
+  ])
+  const input = ref<string>('')
+  const busy = ref<boolean>(false)
+  const quick : Array<string> = [
+    '我有哪些待认定的任务？',
+    '查询我所有的接送任务',
+    '我有哪些路线偏离报警？',
+    '统计我的任务完成情况'
+  ]
+
+  async function ask(q : string) : Promise<void> {
+    const question : string = (q.length > 0 ? q : input.value).trim()
+    if (question.length == 0 || busy.value) return
+    input.value = ''
+    messages.value.push({ role: 'user', text: question })
+    busy.value = true
+    try {
+      const res : any = await request('/agent/query', 'POST', { question: question })
+      messages.value.push({ role: 'ai', text: res.answer })
+    } catch (e : any) {
+      messages.value.push({ role: 'ai', text: '查询失败：' + e.message })
+    } finally {
+      busy.value = false
+    }
+  }
+</script>
+
+<template>
+  <view class="page">
+    <view class="header">
+      <text class="title">AI 智能查询</text>
+      <text class="sub">大模型 Agent 调用数据库 API 查询本人任务</text>
+    </view>
+
+    <scroll-view scroll-y class="chat">
+      <view v-for="(m, i) in messages" :key="i" class="bubble-row" :class="m.role == 'user' ? 'right' : 'left'">
+        <view class="bubble" :class="m.role == 'user' ? 'mine' : 'theirs'">
+          <text>{{ m.text }}</text>
+        </view>
+      </view>
+      <view v-if="messages.length == 1" class="quick">
+        <text class="quick-title">快捷提问</text>
+        <text v-for="q in quick" :key="q" class="chip" @click="ask(q)">{{ q }}</text>
+      </view>
+    </scroll-view>
+
+    <view class="bar">
+      <input class="input" v-model="input" placeholder="输入问题，如：我有哪些待认定任务？" @confirm="ask('')" />
+      <button class="send" :disabled="busy" @click="ask('')">发送</button>
+    </view>
+  </view>
+</template>
+
+<style>
+  .page { display: flex; flex-direction: column; height: 100vh; background-color: #F8FAFC; }
+  .header { background-color: #2563EB; padding: 28rpx 32rpx; color: #FFFFFF; }
+  .title { display: block; font-size: 32rpx; font-weight: 700; }
+  .sub { display: block; font-size: 22rpx; opacity: 0.85; margin-top: 8rpx; }
+  .chat { flex: 1; padding: 24rpx; }
+  .bubble-row { display: flex; margin-bottom: 20rpx; }
+  .right { justify-content: flex-end; }
+  .bubble { max-width: 80%; padding: 22rpx 26rpx; border-radius: 18rpx; font-size: 26rpx; line-height: 1.6; }
+  .mine { background-color: #2563EB; color: #FFFFFF; }
+  .theirs { background-color: #FFFFFF; color: #334155; border: 2rpx solid #E2E8F0; }
+  .quick { margin-top: 20rpx; }
+  .quick-title { display: block; font-size: 22rpx; color: #94A3B8; margin-bottom: 16rpx; }
+  .chip { display: inline-block; padding: 14rpx 22rpx; margin: 0 12rpx 12rpx 0; background-color: #FFFFFF; border: 2rpx solid #E2E8F0; border-radius: 40rpx; font-size: 22rpx; color: #475569; }
+  .bar { display: flex; gap: 16rpx; padding: 20rpx; background-color: #FFFFFF; border-top: 2rpx solid #E2E8F0; }
+  .input { flex: 1; padding: 18rpx; border: 2rpx solid #CBD5E1; border-radius: 14rpx; font-size: 24rpx; }
+  .send { width: 140rpx; background-color: #2563EB; color: #FFFFFF; font-size: 26rpx; border-radius: 14rpx; }
+</style>

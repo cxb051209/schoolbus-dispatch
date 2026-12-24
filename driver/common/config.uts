@@ -1,0 +1,4 @@
+/** 后端服务地址：真机调试请替换为局域网 IP，部署时替换为线上域名 */
+export const BASE_URL : string = 'http://127.0.0.1:3000'
+
+export const TOKEN_KEY : string = 'schoolbus_driver_token'

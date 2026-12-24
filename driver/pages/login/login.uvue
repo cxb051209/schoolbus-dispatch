@@ -1,0 +1,87 @@
+<script setup lang="uts">
+  import { request, } from '../../common/api.uts'
+  import { TOKEN_KEY } from '../../common/config.uts'
+
+  const username = ref<string>('driver1')
+  const password = ref<string>('123456')
+  const errorMsg = ref<string>('')
+  const loading = ref<boolean>(false)
+
+  async function login() : Promise<void> {
+    errorMsg.value = ''
+    if (username.value.length == 0 || password.value.length == 0) {
+      errorMsg.value = '请输入账号和密码'
+      return
+    }
+    loading.value = true
+    try {
+      const res : any = await request('/auth/login', 'POST', {
+        username: username.value,
+        password: password.value
+      })
+      if (res.user.role != 'driver') {
+        errorMsg.value = '请使用司机账号登录'
+        return
+      }
+      uni.setStorageSync(TOKEN_KEY, res.token)
+      uni.reLaunch({ url: '/pages/tasks/tasks' })
+    } catch (e : any) {
+      errorMsg.value = e.message
+    } finally {
+      loading.value = false
+    }
+  }
+
+  function quickFill(u : string) : void {
+    username.value = u
+    password.value = '123456'
+  }
+</script>
+
+<template>
+  <view class="page">
+    <view class="brand">
+      <view class="logo">校</view>
+      <view>
+        <text class="title">校车接送 · 司机端</text>
+        <text class="subtitle">扫码认定 · 路线跟踪 · 签名交单</text>
+      </view>
+    </view>
+
+    <view class="form">
+      <text class="label">司机账号</text>
+      <input class="input" v-model="username" placeholder="如 driver1" />
+      <text class="label mt">密码</text>
+      <input class="input" v-model="password" password placeholder="请输入密码" />
+      <text v-if="errorMsg.length > 0" class="error">{{ errorMsg }}</text>
+      <button class="primary" :disabled="loading" @click="login">{{ loading ? '登录中...' : '登录' }}</button>
+    </view>
+
+    <view class="demo">
+      <text class="demo-title">演示账号（密码 123456）</text>
+      <view class="demo-row">
+        <text class="chip" @click="quickFill('driver1')">driver1</text>
+        <text class="chip" @click="quickFill('driver2')">driver2</text>
+        <text class="chip" @click="quickFill('driver3')">driver3</text>
+        <text class="chip" @click="quickFill('driver4')">driver4</text>
+      </view>
+    </view>
+  </view>
+</template>
+
+<style>
+  .page { padding: 64rpx 40rpx; min-height: 100vh; background-color: #FFFFFF; }
+  .brand { display: flex; align-items: center; gap: 24rpx; margin-bottom: 64rpx; }
+  .logo { width: 88rpx; height: 88rpx; border-radius: 20rpx; background-color: #2563EB; color: #FFFFFF; font-size: 44rpx; font-weight: 700; text-align: center; line-height: 88rpx; }
+  .title { display: block; font-size: 36rpx; font-weight: 700; color: #0F172A; }
+  .subtitle { display: block; font-size: 22rpx; color: #64748B; margin-top: 8rpx; }
+  .label { font-size: 26rpx; color: #475569; }
+  .mt { margin-top: 32rpx; }
+  .input { margin-top: 12rpx; padding: 24rpx; border: 2rpx solid #CBD5E1; border-radius: 16rpx; font-size: 28rpx; background-color: #FFFFFF; }
+  .error { display: block; margin-top: 20rpx; color: #DC2626; font-size: 24rpx; }
+  .primary { margin-top: 40rpx; background-color: #2563EB; color: #FFFFFF; border-radius: 16rpx; font-size: 30rpx; height: 92rpx; line-height: 92rpx; }
+  .demo { margin-top: 64rpx; padding-top: 40rpx; border-top: 2rpx solid #E2E8F0; }
+  .demo-title { font-size: 24rpx; color: #64748B; }
+  .demo-row { display: flex; flex-wrap: wrap; gap: 16rpx; margin-top: 20rpx; }
+  .chip { padding: 12rpx 24rpx; border: 2rpx solid #E2E8F0; border-radius: 40rpx; font-size: 24rpx; color: #334155; }
+</style>
