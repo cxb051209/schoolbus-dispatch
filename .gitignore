@@ -19,5 +19,7 @@ server/data/
 *.log
 npm-debug.log*
 .playwright-cli/
+.idea/
+.vscode/
 .DS_Store
 Thumbs.db
