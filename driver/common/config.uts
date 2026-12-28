@@ -1,4 +1,7 @@
-/** 后端服务地址：真机调试请替换为局域网 IP，部署时替换为线上域名 */
-export const BASE_URL : string = 'http://127.0.0.1:3000'
+/** 后端服务地址：真机调试可替换为局域网 IP，自有服务器部署时替换为线上域名 */
+export const BASE_URL : string = 'https://schoolbus-dispatch-24389.app.workbuddy.host'
+
+/** WorkBuddy 发布链接所需的分享码；若改用自有服务器（无分享门禁）请置空 */
+export const SHARE_CODE : string = 'DTMDZKOKCJ'
 
 export const TOKEN_KEY : string = 'schoolbus_driver_token'

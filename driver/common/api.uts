@@ -1,18 +1,59 @@
-import { BASE_URL, TOKEN_KEY } from './config.uts'
+import { BASE_URL, SHARE_CODE, TOKEN_KEY } from './config.uts'
 
 export interface ApiResult {
   data : any
   statusCode : number
 }
 
-/** 统一请求封装：自动附加 JWT 令牌，处理 401 并跳转登录 */
-export function request(path : string, method : string = 'GET', body : any = null) : Promise<any> {
+let accessCookie : string = ''
+
+/**
+ * 线上分享链接有访问门禁：先带 sharecode 访问页面，取得 __wb_rsc Cookie，
+ * 之后所有 API 请求携带该 Cookie 才能通过网关校验。
+ * 自有服务器部署（SHARE_CODE 为空）时直接跳过。
+ */
+function bootstrapCookie() : Promise<string> {
+  if (SHARE_CODE.length === 0) {
+    accessCookie = ''
+    return Promise.resolve('')
+  }
+  return new Promise((resolve, reject) => {
+    uni.request({
+      url: BASE_URL + '/driver/?sharecode=' + SHARE_CODE,
+      method: 'GET',
+      success: (res : any) => {
+        const header : any = res.header || {}
+        const raw : string = String(header['Set-Cookie'] || header['set-cookie'] || '')
+        const parts : string[] = raw.split(';')
+        let found : string = ''
+        for (let i = 0; i < parts.length; i++) {
+          const item : string = parts[i].trim()
+          if (item.indexOf('__wb_rsc=') == 0) {
+            found = item
+            break
+          }
+        }
+        if (found.length > 0) {
+          accessCookie = found
+        }
+        resolve(found)
+      },
+      fail: (err : any) => reject(new Error(err.errMsg || '无法连接服务器'))
+    })
+  })
+}
+
+function doRequest(path : string, method : string, body : any, retry : boolean) : Promise<any> {
   const token : string = uni.getStorageSync(TOKEN_KEY) as string
   const header : Record<string, string> = {
     'Content-Type': 'application/json'
   }
+  if (accessCookie.length > 0) {
+    header['Cookie'] = accessCookie
+  }
   if (token.length > 0) {
     header['Authorization'] = 'Bearer ' + token
+    header['X-Auth-Token'] = token
   }
   return new Promise((resolve, reject) => {
     uni.request({
@@ -21,6 +62,13 @@ export function request(path : string, method : string = 'GET', body : any = nul
       data: body,
       header: header,
       success: (res : any) => {
+        if (res.statusCode === 403 && retry && SHARE_CODE.length > 0) {
+          accessCookie = ''
+          bootstrapCookie().then(() => {
+            doRequest(path, method, body, false).then(resolve).catch(reject)
+          }).catch(reject)
+          return
+        }
         if (res.statusCode === 401) {
           uni.removeStorageSync(TOKEN_KEY)
           uni.reLaunch({ url: '/pages/login/login' })
@@ -30,12 +78,20 @@ export function request(path : string, method : string = 'GET', body : any = nul
         if (res.statusCode >= 200 && res.statusCode < 300) {
           resolve(res.data)
         } else {
-          reject(new Error(res.data?.error || '请求失败'))
+          reject(new Error(res.data?.error || '请求失败 (' + res.statusCode + ')'))
         }
       },
       fail: (err : any) => reject(new Error(err.errMsg || '网络连接失败'))
     })
   })
+}
+
+/** 统一请求封装：自动附加分享门禁 Cookie 与 JWT 令牌，处理 401 并跳转登录 */
+export function request(path : string, method : string = 'GET', body : any = null) : Promise<any> {
+  if (accessCookie.length === 0 && SHARE_CODE.length > 0) {
+    return bootstrapCookie().then(() => doRequest(path, method, body, true))
+  }
+  return doRequest(path, method, body, true)
 }
 
 export function statusLabel(status : string) : string {
