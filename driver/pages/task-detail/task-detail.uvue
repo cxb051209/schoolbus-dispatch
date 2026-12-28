@@ -2,6 +2,15 @@
   import { request, makeBody } from '../../common/api.uts'
   import { DriverTask, fmtTime, statusLabel, toTask } from '../../common/types.uts'
 
+  /** 模板中不能直接调用导入函数（uni-app x 会生成 unref(fn)(...)），用本地函数转发 */
+  function statusText(s : string) : string {
+    return statusLabel(s)
+  }
+
+  function fmt(v : string) : string {
+    return fmtTime(v)
+  }
+
   function emptyTask() : DriverTask {
     return {
       id: 0, task_no: '', route_name: '', plate_no: '', driver_name: '',
@@ -127,19 +136,7 @@
     }
   }
 
-  /** 设备 GPS 定位上报 */
-  function reportGps() : void {
-    uni.getLocation({
-      type: 'gcj02',
-      success: (loc : GetLocationSuccess) => {
-        submitGps(loc.latitude, loc.longitude, loc.speed)
-      },
-      fail: () => {
-        report(0)
-      }
-    })
-  }
-
+  /** GPS 上报须先于 reportGps 声明，Kotlin 生成代码中前向引用会编译失败 */
   async function submitGps(lat : number, lng : number, speed : number) : Promise<void> {
     errorMsg.value = ''
     busy.value = true
@@ -161,6 +158,19 @@
     } finally {
       busy.value = false
     }
+  }
+
+  /** 设备 GPS 定位上报 */
+  function reportGps() : void {
+    uni.getLocation({
+      type: 'gcj02',
+      success: (loc : GetLocationSuccess) => {
+        submitGps(loc.latitude, loc.longitude, loc.speed)
+      },
+      fail: () => {
+        report(0)
+      }
+    })
   }
 
   /** 手写签名画布（uni-app x Canvas 2D） */
@@ -230,8 +240,8 @@
       <view class="row"><text class="k">运行路线</text><text class="v">{{ task.route_name }}</text></view>
       <view class="row"><text class="k">接送校车</text><text class="v">{{ task.plate_no }}</text></view>
       <view class="row"><text class="k">指派司机</text><text class="v">{{ task.driver_name }}</text></view>
-      <view class="row"><text class="k">计划时间</text><text class="v">{{ fmtTime(task.planned_start) }} ~ {{ fmtTime(task.planned_end) }}</text></view>
-      <view class="row"><text class="k">任务状态</text><text class="v blue">{{ statusLabel(task.status) }}</text></view>
+      <view class="row"><text class="k">计划时间</text><text class="v">{{ fmt(task.planned_start) }} ~ {{ fmt(task.planned_end) }}</text></view>
+      <view class="row"><text class="k">任务状态</text><text class="v blue">{{ statusText(task.status) }}</text></view>
     </view>
 
     <text v-if="message.length > 0" class="msg">{{ message }}</text>

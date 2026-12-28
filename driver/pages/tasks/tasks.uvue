@@ -2,6 +2,15 @@
   import { request } from '../../common/api.uts'
   import { DriverTask, fmtTime, statusLabel, toTaskList, jsonArray } from '../../common/types.uts'
 
+  /** 模板中不能直接调用导入函数（uni-app x 会生成 unref(fn)(...)），用本地函数转发 */
+  function statusText(s : string) : string {
+    return statusLabel(s)
+  }
+
+  function fmt(v : string) : string {
+    return fmtTime(v)
+  }
+
   const tasks = ref<Array<DriverTask>>([])
   const shown = ref<Array<DriverTask>>([])
   const tab = ref<string>('all')
@@ -85,10 +94,10 @@
       <view v-for="item in shown" :key="item.id" class="card" @click="openDetail(item.id)">
         <view class="card-top">
           <text class="plate">{{ item.plate_no }}</text>
-          <text class="badge">{{ statusLabel(item.status) }}</text>
+          <text class="badge">{{ statusText(item.status) }}</text>
         </view>
         <text class="route">{{ item.route_name }}</text>
-        <text class="time">{{ fmtTime(item.planned_start) }} ~ {{ fmtTime(item.planned_end) }} · {{ item.direction }}</text>
+        <text class="time">{{ fmt(item.planned_start) }} ~ {{ fmt(item.planned_end) }} · {{ item.direction }}</text>
         <view class="card-bottom">
           <text class="no">{{ item.task_no }}</text>
           <text class="link">查看详情 ></text>
