@@ -12,13 +12,7 @@
   <link rel="icon" type="image/png" href="/driver/icon-192.png" />
   <link rel="apple-touch-icon" href="/driver/icon-192.png" />
   <title>校车接送任务管理系统 · 司机端</title>
-  <script>
-    if (!'%VITE_TMAP_KEY%' || '%VITE_TMAP_KEY%'.indexOf('Please apply') >= 0) {
-      window._TMapSecurityConfig = {
-        serviceHost: 'http://127.0.0.1:__WB_HTTP_PORT__/_TMapService/_wbt/__WB_TMAP_SECRET__',
-      };
-    }
-  </script>
+  <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
 </head>
 <body class="bg-slate-100">
   <div id="app"></div>

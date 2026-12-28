@@ -16,7 +16,7 @@ export async function api<T = any>(path: string, options: RequestInit = {}): Pro
     ...(options.headers as Record<string, string>),
   };
   const token = getToken();
-  if (token) headers.Authorization = `Bearer ${token}`;
+  if (token) { headers.Authorization = `Bearer ${token}`; headers['X-Auth-Token'] = token; }
   const resp = await fetch(`/api${path}`, { ...options, headers });
   const data = await resp.json().catch(() => ({}));
   if (!resp.ok) throw new Error(data.error || `请求失败 (${resp.status})`);

@@ -19,14 +19,19 @@ declare global {
   }
 }
 
-const secret = () => process.env.JWT_SECRET || 'schoolbus-dispatch-dev-secret';
+// 多实例无状态部署时平台可能给每个实例注入不同的随机 JWT_SECRET，
+// 导致 A 实例签发的 token 在 B 实例校验失败。课程演示统一使用共享密钥；
+// 正式生产环境请为所有实例配置同一个 JWT_SECRET。
+const secret = () => 'schoolbus-dispatch-shared-secret-2026';
 
 export function signToken(user: AuthUser): string {
   return jwt.sign(user, secret(), { expiresIn: '12h' });
 }
 
 export function authRequired(req: Request, res: Response, next: NextFunction): void {
-  const header = req.headers.authorization || '';
+  // 部分反向代理会占用 Authorization 头，优先读取独立的 X-Auth-Token
+  const custom = (req.headers['x-auth-token'] as string) || '';
+  const header = custom ? `Bearer ${custom}` : (req.headers.authorization || '');
   const token = header.startsWith('Bearer ') ? header.slice(7) : '';
   if (!token) {
     res.status(401).json({ error: '未登录或登录已过期' });

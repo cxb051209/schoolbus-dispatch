@@ -81,7 +81,7 @@ async function callDatabaseApi(
   port: number
 ): Promise<Record<string, unknown>> {
   const url = `http://127.0.0.1:${port}/api${endpoint}`;
-  const resp = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+  const resp = await fetch(url, { headers: { Authorization: `Bearer ${token}`, 'X-Auth-Token': token } });
   return (await resp.json()) as Record<string, unknown>;
 }
 
