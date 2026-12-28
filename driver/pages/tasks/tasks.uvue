@@ -1,33 +1,60 @@
 <script setup lang="uts">
-  import { request, statusLabel, fmtTime } from '../../common/api.uts'
+  import { request } from '../../common/api.uts'
+  import { DriverTask, fmtTime, statusLabel, toTaskList, jsonArray } from '../../common/types.uts'
 
-  const tasks = ref<Array<any>>([])
+  const tasks = ref<Array<DriverTask>>([])
+  const shown = ref<Array<DriverTask>>([])
   const tab = ref<string>('all')
   const loading = ref<boolean>(false)
   const tabs : Array<string> = ['all', 'pending', 'in_progress', 'completed']
+  const tabLabels : Array<string> = ['全部', '待扫码认定', '接送中', '已完成']
+  const pendingCount = ref<number>(0)
+  const progressCount = ref<number>(0)
+  const completedCount = ref<number>(0)
+
+  function applyFilter() : void {
+    const result : Array<DriverTask> = []
+    for (let i = 0; i < tasks.value.length; i++) {
+      const t = tasks.value[i]
+      if (tab.value == 'all' || t.status == tab.value) result.push(t)
+    }
+    shown.value = result
+  }
+
+  function selectTab(t : string) : void {
+    tab.value = t
+    applyFilter()
+  }
 
   async function load() : Promise<void> {
     loading.value = true
     try {
-      const res : any = await request('/tasks?limit=100')
-      tasks.value = res.items as Array<any>
+      const res = await request('/tasks?limit=100')
+      const items = jsonArray(res, 'items')
+      tasks.value = toTaskList(items)
+      let p = 0
+      let g = 0
+      let c = 0
+      for (let i = 0; i < tasks.value.length; i++) {
+        const s = tasks.value[i].status
+        if (s == 'pending') p++
+        else if (s == 'in_progress') g++
+        else if (s == 'completed') c++
+      }
+      pendingCount.value = p
+      progressCount.value = g
+      completedCount.value = c
+      applyFilter()
     } catch (e : any) {
-      uni.showToast({ title: e.message, icon: 'none' })
+      uni.showToast({ title: e.message ?? '加载失败', icon: 'none' })
     } finally {
       loading.value = false
     }
   }
 
-  onShow(() => { load() })
-
-  function filtered() : Array<any> {
-    if (tab.value == 'all') return tasks.value
-    return tasks.value.filter((t : any) => t.status == tab.value)
-  }
-
-  function countOf(status : string) : number {
-    return tasks.value.filter((t : any) => t.status == status).length
-  }
+  onShow(() => {
+    load()
+  })
 
   function openDetail(id : number) : void {
     uni.navigateTo({ url: '/pages/task-detail/task-detail?id=' + id })
@@ -42,20 +69,20 @@
         <text class="refresh" @click="load">{{ loading ? '刷新中...' : '刷新' }}</text>
       </view>
       <view class="stats">
-        <view class="stat"><text class="stat-num">{{ countOf('pending') }}</text><text class="stat-label">待认定</text></view>
-        <view class="stat"><text class="stat-num">{{ countOf('in_progress') }}</text><text class="stat-label">接送中</text></view>
-        <view class="stat"><text class="stat-num">{{ countOf('completed') }}</text><text class="stat-label">已完成</text></view>
+        <view class="stat"><text class="stat-num">{{ pendingCount }}</text><text class="stat-label">待认定</text></view>
+        <view class="stat"><text class="stat-num">{{ progressCount }}</text><text class="stat-label">接送中</text></view>
+        <view class="stat"><text class="stat-num">{{ completedCount }}</text><text class="stat-label">已完成</text></view>
       </view>
     </view>
 
     <view class="tabs">
-      <text v-for="t in tabs" :key="t" class="tab" :class="{ active: tab == t }" @click="tab = t">
-        {{ t == 'all' ? '全部' : statusLabel(t) }}
+      <text v-for="(t, i) in tabs" :key="t" class="tab" :class="{ active: tab == t }" @click="selectTab(t)">
+        {{ tabLabels[i] }}
       </text>
     </view>
 
     <view class="list">
-      <view v-for="item in filtered()" :key="item.id" class="card" @click="openDetail(item.id)">
+      <view v-for="item in shown" :key="item.id" class="card" @click="openDetail(item.id)">
         <view class="card-top">
           <text class="plate">{{ item.plate_no }}</text>
           <text class="badge">{{ statusLabel(item.status) }}</text>
@@ -67,21 +94,21 @@
           <text class="link">查看详情 ></text>
         </view>
       </view>
-      <text v-if="filtered().length == 0" class="empty">暂无符合条件的任务</text>
+      <text v-if="shown.length == 0" class="empty">暂无符合条件的任务</text>
     </view>
   </view>
 </template>
 
 <style>
-  .page { min-height: 100vh; background-color: #F8FAFC; }
+  .page { height: 100%; background-color: #F8FAFC; }
   .header { background-color: #2563EB; padding: 36rpx 32rpx 48rpx; color: #FFFFFF; }
   .header-row { display: flex; justify-content: space-between; align-items: center; }
   .h1 { font-size: 36rpx; font-weight: 700; }
   .refresh { font-size: 24rpx; opacity: 0.9; }
-  .stats { display: flex; gap: 16rpx; margin-top: 28rpx; }
+  .stats { display: flex; margin-top: 28rpx; }
   .stat { flex: 1; background-color: rgba(255,255,255,0.16); border-radius: 14rpx; padding: 18rpx 20rpx; }
-  .stat-num { display: block; font-size: 38rpx; font-weight: 700; }
-  .stat-label { display: block; font-size: 22rpx; opacity: 0.85; margin-top: 4rpx; }
+  .stat-num { display: flex; font-size: 38rpx; font-weight: 700; }
+  .stat-label { display: flex; font-size: 22rpx; opacity: 0.85; margin-top: 4rpx; }
   .tabs { display: flex; background-color: #FFFFFF; margin: -20rpx 24rpx 0; border-radius: 16rpx; padding: 10rpx; border: 2rpx solid #E2E8F0; }
   .tab { flex: 1; text-align: center; font-size: 24rpx; color: #64748B; padding: 16rpx 0; border-radius: 10rpx; }
   .tab.active { background-color: #2563EB; color: #FFFFFF; font-weight: 600; }
@@ -90,10 +117,10 @@
   .card-top { display: flex; justify-content: space-between; align-items: center; }
   .plate { font-size: 30rpx; font-weight: 700; color: #0F172A; }
   .badge { font-size: 22rpx; color: #2563EB; background-color: #EFF6FF; padding: 6rpx 16rpx; border-radius: 8rpx; }
-  .route { display: block; font-size: 28rpx; color: #334155; margin-top: 18rpx; }
-  .time { display: block; font-size: 22rpx; color: #64748B; margin-top: 12rpx; }
+  .route { display: flex; font-size: 28rpx; color: #334155; margin-top: 18rpx; }
+  .time { display: flex; font-size: 22rpx; color: #64748B; margin-top: 12rpx; }
   .card-bottom { display: flex; justify-content: space-between; margin-top: 22rpx; padding-top: 18rpx; border-top: 2rpx solid #F1F5F9; font-size: 22rpx; }
   .no { color: #94A3B8; }
   .link { color: #2563EB; }
-  .empty { display: block; text-align: center; color: #94A3B8; font-size: 24rpx; padding: 80rpx 0; }
+  .empty { display: flex; text-align: center; color: #94A3B8; font-size: 24rpx; padding: 80rpx 0; }
 </style>

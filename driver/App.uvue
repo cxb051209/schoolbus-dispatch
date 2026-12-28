@@ -6,9 +6,3 @@
 
 <template></template>
 
-<style>
-  page {
-    background-color: #F8FAFC;
-    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
-  }
-</style>

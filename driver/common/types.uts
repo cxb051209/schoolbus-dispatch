@@ -1,0 +1,108 @@
+/** uni-app x 严格类型数据模型：使用 type 别名（Kotlin data class），不使用 interface */
+
+export type DriverTask = {
+  id : number
+  task_no : string
+  route_name : string
+  plate_no : string
+  driver_name : string
+  direction : string
+  status : string
+  planned_start : string
+  planned_end : string
+  completed_at : string
+  qr_token : string
+  last_deviation : number
+  alarm_count : number
+  tracking_count : number
+  alarm_text : string
+}
+
+export type AlarmItem = {
+  id : number
+  message : string
+  deviation : number
+  created_at : string
+}
+
+export type ChatMsg = {
+  role : string
+  text : string
+}
+
+export type QueryLog = {
+  id : number
+  question : string
+  created_at : string
+}
+
+export function str(o : UTSJSONObject, k : string) : string {
+  return o.getString(k, '')
+}
+
+export function num(o : UTSJSONObject, k : string) : number {
+  return o.getNumber(k, 0)
+}
+
+export function obj(o : UTSJSONObject, k : string) : UTSJSONObject {
+  return o.getJSON(k, UTSJSONObject())
+}
+
+export function jsonArray(o : UTSJSONObject, k : string) : Array<UTSJSONObject> {
+  const raw = o.getArray(k)
+  const out : Array<UTSJSONObject> = []
+  if (raw == null) return out
+  for (let i = 0; i < raw.length; i++) {
+    const item = raw[i]
+    if (item != null) out.push(item as UTSJSONObject)
+  }
+  return out
+}
+
+export function toTask(o : UTSJSONObject) : DriverTask {
+  const lastPos = obj(o, 'last_position')
+  const alarms = jsonArray(o, 'alarms')
+  const tracking = jsonArray(o, 'tracking')
+  let alarmText = ''
+  for (let i = 0; i < alarms.length && i < 3; i++) {
+    if (alarmText.length > 0) alarmText = alarmText + '\n'
+    alarmText = alarmText + str(alarms[i], 'message')
+  }
+  return {
+    id: num(o, 'id'),
+    task_no: str(o, 'task_no'),
+    route_name: str(o, 'route_name'),
+    plate_no: str(o, 'plate_no'),
+    driver_name: str(o, 'driver_name'),
+    direction: str(o, 'direction'),
+    status: str(o, 'status'),
+    planned_start: str(o, 'planned_start'),
+    planned_end: str(o, 'planned_end'),
+    completed_at: str(o, 'completed_at'),
+    qr_token: str(o, 'qr_token'),
+    last_deviation: num(lastPos, 'deviation'),
+    alarm_count: alarms.length,
+    tracking_count: tracking.length,
+    alarm_text: alarmText
+  } as DriverTask
+}
+
+export function toTaskList(items : Array<UTSJSONObject>) : Array<DriverTask> {
+  const out : Array<DriverTask> = []
+  for (let i = 0; i < items.length; i++) {
+    out.push(toTask(items[i]))
+  }
+  return out
+}
+
+export function statusLabel(status : string) : string {
+  if (status == 'pending') return '待扫码认定'
+  if (status == 'in_progress') return '接送中'
+  if (status == 'completed') return '已完成'
+  return '已取消'
+}
+
+export function fmtTime(v : string) : string {
+  if (v.length < 16) return '—'
+  return v.slice(5, 16)
+}

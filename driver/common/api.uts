@@ -1,107 +1,104 @@
 import { BASE_URL, SHARE_CODE, TOKEN_KEY } from './config.uts'
 
-export interface ApiResult {
-  data : any
-  statusCode : number
-}
-
 let accessCookie : string = ''
 
-/**
- * 线上分享链接有访问门禁：先带 sharecode 访问页面，取得 __wb_rsc Cookie，
- * 之后所有 API 请求携带该 Cookie 才能通过网关校验。
- * 自有服务器部署（SHARE_CODE 为空）时直接跳过。
- */
-function bootstrapCookie() : Promise<string> {
-  if (SHARE_CODE.length === 0) {
+/** 线上分享链接有访问门禁：先带 sharecode 访问页面，取得 __wb_rsc Cookie */
+async function bootstrapCookie() : Promise<string> {
+  if (SHARE_CODE.length == 0) {
     accessCookie = ''
-    return Promise.resolve('')
+    return ''
   }
-  return new Promise((resolve, reject) => {
-    uni.request({
+  const data = await new Promise<string>((resolve, reject) => {
+    uni.request<UTSJSONObject>({
       url: BASE_URL + '/driver/?sharecode=' + SHARE_CODE,
       method: 'GET',
-      success: (res : any) => {
-        const header : any = res.header || {}
-        const raw : string = String(header['Set-Cookie'] || header['set-cookie'] || '')
-        const parts : string[] = raw.split(';')
-        let found : string = ''
-        for (let i = 0; i < parts.length; i++) {
-          const item : string = parts[i].trim()
-          if (item.indexOf('__wb_rsc=') == 0) {
-            found = item
+      success: (res : RequestSuccess<UTSJSONObject>) => {
+        let raw : string = ''
+        const cookies : Array<string> = res.cookies
+        for (let i = 0; i < cookies.length; i++) {
+          if (cookies[i].indexOf('__wb_rsc=') >= 0) {
+            raw = cookies[i]
             break
           }
         }
-        if (found.length > 0) {
-          accessCookie = found
+        if (raw.length == 0) {
+          const hs : string = JSON.stringify(res.header)
+          const pos : number = hs.indexOf('__wb_rsc=')
+          if (pos >= 0) {
+            raw = hs.slice(pos)
+            const q : number = raw.indexOf('"')
+            if (q > 0) raw = raw.slice(0, q)
+            const semi : number = raw.indexOf(';')
+            if (semi > 0) raw = raw.slice(0, semi)
+          }
         }
-        resolve(found)
+        const itemStart : number = raw.indexOf('__wb_rsc=')
+        if (itemStart >= 0) {
+          raw = raw.slice(itemStart)
+          const semi : number = raw.indexOf(';')
+          if (semi > 0) raw = raw.slice(0, semi)
+        }
+        resolve(raw)
       },
-      fail: (err : any) => reject(new Error(err.errMsg || '无法连接服务器'))
+      fail: (err : RequestFail) => {
+        reject(new Error(err.errMsg))
+      }
     })
   })
+  accessCookie = data
+  return data
 }
 
-function doRequest(path : string, method : string, body : any, retry : boolean) : Promise<any> {
-  const token : string = uni.getStorageSync(TOKEN_KEY) as string
-  const header : Record<string, string> = {
-    'Content-Type': 'application/json'
-  }
+function doRequest(path : string, method : RequestMethod, body : UTSJSONObject | null) : Promise<UTSJSONObject> {
+  const tokenObj = uni.getStorageSync(TOKEN_KEY)
+  const token : string = tokenObj == null ? '' : tokenObj as string
+  const header = UTSJSONObject()
+  header.set('Content-Type', 'application/json')
   if (accessCookie.length > 0) {
-    header['Cookie'] = accessCookie
+    header.set('Cookie', accessCookie)
   }
   if (token.length > 0) {
-    header['Authorization'] = 'Bearer ' + token
-    header['X-Auth-Token'] = token
+    header.set('X-Auth-Token', token)
+    header.set('Authorization', 'Bearer ' + token)
   }
-  return new Promise((resolve, reject) => {
-    uni.request({
+  return new Promise<UTSJSONObject>((resolve, reject) => {
+    uni.request<UTSJSONObject>({
       url: BASE_URL + '/api' + path,
-      method: method as RequestMethod,
+      method: method,
       data: body,
       header: header,
-      success: (res : any) => {
-        if (res.statusCode === 403 && retry && SHARE_CODE.length > 0) {
-          accessCookie = ''
-          bootstrapCookie().then(() => {
-            doRequest(path, method, body, false).then(resolve).catch(reject)
-          }).catch(reject)
-          return
-        }
-        if (res.statusCode === 401) {
+      withCredentials: true,
+      success: (res : RequestSuccess<UTSJSONObject>) => {
+        const code : number = res.statusCode
+        const data : UTSJSONObject | null = res.data
+        if (code == 401) {
           uni.removeStorageSync(TOKEN_KEY)
           uni.reLaunch({ url: '/pages/login/login' })
-          reject(new Error('登录已过期'))
+          reject(new Error('登录已过期，请重新登录'))
           return
         }
-        if (res.statusCode >= 200 && res.statusCode < 300) {
-          resolve(res.data)
+        if (code >= 200 && code < 300) {
+          resolve(data == null ? UTSJSONObject() : data)
         } else {
-          reject(new Error(res.data?.error || '请求失败 (' + res.statusCode + ')'))
+          const msg : string = data == null ? '' : data.getString('error', '')
+          reject(new Error(msg.length > 0 ? msg : '请求失败 (' + code + ')'))
         }
       },
-      fail: (err : any) => reject(new Error(err.errMsg || '网络连接失败'))
+      fail: (err : RequestFail) => {
+        reject(new Error(err.errMsg))
+      }
     })
   })
 }
 
 /** 统一请求封装：自动附加分享门禁 Cookie 与 JWT 令牌，处理 401 并跳转登录 */
-export function request(path : string, method : string = 'GET', body : any = null) : Promise<any> {
-  if (accessCookie.length === 0 && SHARE_CODE.length > 0) {
-    return bootstrapCookie().then(() => doRequest(path, method, body, true))
+export async function request(path : string, method : RequestMethod = 'GET', body : UTSJSONObject | null = null) : Promise<UTSJSONObject> {
+  if (SHARE_CODE.length > 0) {
+    await bootstrapCookie()
   }
-  return doRequest(path, method, body, true)
+  return await doRequest(path, method, body)
 }
 
-export function statusLabel(status : string) : string {
-  if (status == 'pending') return '待扫码认定'
-  if (status == 'in_progress') return '接送中'
-  if (status == 'completed') return '已完成'
-  return '已取消'
-}
-
-export function fmtTime(v : string | null) : string {
-  if (v == null || v.length < 16) return '—'
-  return v.slice(5, 16)
+export function makeBody() : UTSJSONObject {
+  return UTSJSONObject()
 }

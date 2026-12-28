@@ -1,13 +1,9 @@
 <script setup lang="uts">
-  import { request } from '../../common/api.uts'
-
-  interface ChatMsg {
-    role : string
-    text : string
-  }
+  import { request, makeBody } from '../../common/api.uts'
+  import { ChatMsg } from '../../common/types.uts'
 
   const messages = ref<Array<ChatMsg>>([
-    { role: 'ai', text: '你好，我是校车接送任务智能查询助手，可以查询你本人的接送任务、路线与偏离报警。' }
+    { role: 'ai', text: '你好，我是校车接送任务智能查询助手，可以查询你本人的接送任务、路线与偏离报警。' } as ChatMsg
   ])
   const input = ref<string>('')
   const busy = ref<boolean>(false)
@@ -22,13 +18,15 @@
     const question : string = (q.length > 0 ? q : input.value).trim()
     if (question.length == 0 || busy.value) return
     input.value = ''
-    messages.value.push({ role: 'user', text: question })
+    messages.value.push({ role: 'user', text: question } as ChatMsg)
     busy.value = true
     try {
-      const res : any = await request('/agent/query', 'POST', { question: question })
-      messages.value.push({ role: 'ai', text: res.answer })
+      const body = makeBody()
+      body.set('question', question)
+      const res = await request('/agent/query', 'POST', body)
+      messages.value.push({ role: 'ai', text: res.getString('answer', '暂无结果') } as ChatMsg)
     } catch (e : any) {
-      messages.value.push({ role: 'ai', text: '查询失败：' + e.message })
+      messages.value.push({ role: 'ai', text: '查询失败：' + (e.message ?? '网络异常') } as ChatMsg)
     } finally {
       busy.value = false
     }
@@ -62,20 +60,20 @@
 </template>
 
 <style>
-  .page { display: flex; flex-direction: column; height: 100vh; background-color: #F8FAFC; }
+  .page { display: flex; flex-direction: column; height: 100%; background-color: #F8FAFC; }
   .header { background-color: #2563EB; padding: 28rpx 32rpx; color: #FFFFFF; }
-  .title { display: block; font-size: 32rpx; font-weight: 700; }
-  .sub { display: block; font-size: 22rpx; opacity: 0.85; margin-top: 8rpx; }
+  .title { display: flex; font-size: 32rpx; font-weight: 700; }
+  .sub { display: flex; font-size: 22rpx; opacity: 0.85; margin-top: 8rpx; }
   .chat { flex: 1; padding: 24rpx; }
   .bubble-row { display: flex; margin-bottom: 20rpx; }
   .right { justify-content: flex-end; }
-  .bubble { max-width: 80%; padding: 22rpx 26rpx; border-radius: 18rpx; font-size: 26rpx; line-height: 1.6; }
+  .bubble { max-width: 560rpx; padding: 22rpx 26rpx; border-radius: 18rpx; font-size: 26rpx; line-height: 1.6; }
   .mine { background-color: #2563EB; color: #FFFFFF; }
   .theirs { background-color: #FFFFFF; color: #334155; border: 2rpx solid #E2E8F0; }
   .quick { margin-top: 20rpx; }
-  .quick-title { display: block; font-size: 22rpx; color: #94A3B8; margin-bottom: 16rpx; }
-  .chip { display: inline-block; padding: 14rpx 22rpx; margin: 0 12rpx 12rpx 0; background-color: #FFFFFF; border: 2rpx solid #E2E8F0; border-radius: 40rpx; font-size: 22rpx; color: #475569; }
-  .bar { display: flex; gap: 16rpx; padding: 20rpx; background-color: #FFFFFF; border-top: 2rpx solid #E2E8F0; }
+  .quick-title { display: flex; font-size: 22rpx; color: #94A3B8; margin-bottom: 16rpx; }
+  .chip { display: flex; padding: 14rpx 22rpx; margin: 0 12rpx 12rpx 0; background-color: #FFFFFF; border: 2rpx solid #E2E8F0; border-radius: 40rpx; font-size: 22rpx; color: #475569; }
+  .bar { display: flex; padding: 20rpx; background-color: #FFFFFF; border-top: 2rpx solid #E2E8F0; }
   .input { flex: 1; padding: 18rpx; border: 2rpx solid #CBD5E1; border-radius: 14rpx; font-size: 24rpx; }
   .send { width: 140rpx; background-color: #2563EB; color: #FFFFFF; font-size: 26rpx; border-radius: 14rpx; }
 </style>

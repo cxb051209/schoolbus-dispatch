@@ -1,19 +1,37 @@
 <script setup lang="uts">
   import { request } from '../../common/api.uts'
   import { TOKEN_KEY } from '../../common/config.uts'
+  import { QueryLog, jsonArray, str, num } from '../../common/types.uts'
 
-  const user = ref<any>(null)
-  const logs = ref<Array<any>>([])
+  const displayName = ref<string>('司机')
+  const username = ref<string>('')
+  const logs = ref<Array<QueryLog>>([])
 
-  onShow(async () => {
+  async function load() : Promise<void> {
     try {
-      const res : any = await request('/auth/me')
-      user.value = res.user
-      const logRes : any = await request('/agent/logs')
-      logs.value = logRes.items as Array<any>
+      const res = await request('/auth/me')
+      const user = res.getJSON('user', UTSJSONObject())
+      displayName.value = user.getString('displayName', '司机')
+      username.value = user.getString('username', '')
+      const logRes = await request('/agent/logs')
+      const items = jsonArray(logRes, 'items')
+      const result : Array<QueryLog> = []
+      for (let i = 0; i < items.length; i++) {
+        const it = items[i]
+        result.push({
+          id: num(it, 'id'),
+          question: str(it, 'question'),
+          created_at: str(it, 'created_at')
+        } as QueryLog)
+      }
+      logs.value = result
     } catch (e : any) {
-      uni.showToast({ title: e.message, icon: 'none' })
+      uni.showToast({ title: e.message ?? '加载失败', icon: 'none' })
     }
+  }
+
+  onShow(() => {
+    load()
   })
 
   function logout() : void {
@@ -27,8 +45,8 @@
     <view class="header">
       <view class="avatar">司</view>
       <view>
-        <text class="name">{{ user == null ? '司机' : user.displayName }}</text>
-        <text class="account">账号：{{ user == null ? '' : user.username }} · 司机身份</text>
+        <text class="name">{{ displayName }}</text>
+        <text class="account">账号：{{ username }} · 司机身份</text>
       </view>
     </view>
     <view class="card">
@@ -45,14 +63,14 @@
 </template>
 
 <style>
-  .page { min-height: 100vh; background-color: #F8FAFC; padding-bottom: 40rpx; }
-  .header { display: flex; align-items: center; gap: 28rpx; background-color: #2563EB; padding: 48rpx 32rpx 64rpx; color: #FFFFFF; }
+  .page { height: 100%; background-color: #F8FAFC; padding-bottom: 40rpx; }
+  .header { display: flex; align-items: center; background-color: #2563EB; padding: 48rpx 32rpx 64rpx; color: #FFFFFF; }
   .avatar { width: 96rpx; height: 96rpx; border-radius: 48rpx; background-color: rgba(255,255,255,0.22); line-height: 96rpx; text-align: center; font-size: 40rpx; }
-  .name { display: block; font-size: 34rpx; font-weight: 700; }
-  .account { display: block; font-size: 22rpx; opacity: 0.85; margin-top: 8rpx; }
+  .name { display: flex; font-size: 34rpx; font-weight: 700; }
+  .account { display: flex; font-size: 22rpx; opacity: 0.85; margin-top: 8rpx; }
   .card { background-color: #FFFFFF; border: 2rpx solid #E2E8F0; border-radius: 20rpx; padding: 28rpx; margin: -20rpx 24rpx 20rpx; }
-  .title { display: block; font-size: 28rpx; font-weight: 600; color: #0F172A; }
-  .desc { display: block; font-size: 22rpx; color: #64748B; margin-top: 12rpx; }
-  .log { display: block; font-size: 24rpx; color: #334155; padding: 16rpx 0; border-bottom: 2rpx solid #F1F5F9; }
+  .title { display: flex; font-size: 28rpx; font-weight: 600; color: #0F172A; }
+  .desc { display: flex; font-size: 22rpx; color: #64748B; margin-top: 12rpx; }
+  .log { display: flex; font-size: 24rpx; color: #334155; padding: 16rpx 0; border-bottom: 2rpx solid #F1F5F9; }
   .logout { margin: 20rpx 24rpx; background-color: #FFFFFF; color: #DC2626; border: 2rpx solid #E2E8F0; border-radius: 16rpx; font-size: 28rpx; }
 </style>

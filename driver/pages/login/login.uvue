@@ -1,5 +1,5 @@
 <script setup lang="uts">
-  import { request, } from '../../common/api.uts'
+  import { request, makeBody } from '../../common/api.uts'
   import { TOKEN_KEY } from '../../common/config.uts'
 
   const username = ref<string>('driver1')
@@ -15,18 +15,19 @@
     }
     loading.value = true
     try {
-      const res : any = await request('/auth/login', 'POST', {
-        username: username.value,
-        password: password.value
-      })
-      if (res.user.role != 'driver') {
+      const body = makeBody()
+      body.set('username', username.value)
+      body.set('password', password.value)
+      const res = await request('/auth/login', 'POST', body)
+      const user = res.getJSON('user', UTSJSONObject())
+      if (user.getString('role', '') != 'driver') {
         errorMsg.value = '请使用司机账号登录'
         return
       }
-      uni.setStorageSync(TOKEN_KEY, res.token)
+      uni.setStorageSync(TOKEN_KEY, res.getString('token', ''))
       uni.reLaunch({ url: '/pages/tasks/tasks' })
     } catch (e : any) {
-      errorMsg.value = e.message
+      errorMsg.value = e.message ?? '登录失败，请检查网络'
     } finally {
       loading.value = false
     }
@@ -70,18 +71,18 @@
 </template>
 
 <style>
-  .page { padding: 64rpx 40rpx; min-height: 100vh; background-color: #FFFFFF; }
-  .brand { display: flex; align-items: center; gap: 24rpx; margin-bottom: 64rpx; }
+  .page { padding: 64rpx 40rpx; height: 100%; background-color: #FFFFFF; }
+  .brand { display: flex; align-items: center; margin-bottom: 64rpx; }
   .logo { width: 88rpx; height: 88rpx; border-radius: 20rpx; background-color: #2563EB; color: #FFFFFF; font-size: 44rpx; font-weight: 700; text-align: center; line-height: 88rpx; }
-  .title { display: block; font-size: 36rpx; font-weight: 700; color: #0F172A; }
-  .subtitle { display: block; font-size: 22rpx; color: #64748B; margin-top: 8rpx; }
+  .title { display: flex; font-size: 36rpx; font-weight: 700; color: #0F172A; }
+  .subtitle { display: flex; font-size: 22rpx; color: #64748B; margin-top: 8rpx; }
   .label { font-size: 26rpx; color: #475569; }
   .mt { margin-top: 32rpx; }
   .input { margin-top: 12rpx; padding: 24rpx; border: 2rpx solid #CBD5E1; border-radius: 16rpx; font-size: 28rpx; background-color: #FFFFFF; }
-  .error { display: block; margin-top: 20rpx; color: #DC2626; font-size: 24rpx; }
+  .error { display: flex; margin-top: 20rpx; color: #DC2626; font-size: 24rpx; }
   .primary { margin-top: 40rpx; background-color: #2563EB; color: #FFFFFF; border-radius: 16rpx; font-size: 30rpx; height: 92rpx; line-height: 92rpx; }
   .demo { margin-top: 64rpx; padding-top: 40rpx; border-top: 2rpx solid #E2E8F0; }
   .demo-title { font-size: 24rpx; color: #64748B; }
-  .demo-row { display: flex; flex-wrap: wrap; gap: 16rpx; margin-top: 20rpx; }
+  .demo-row { display: flex; flex-wrap: wrap; margin-top: 20rpx; }
   .chip { padding: 12rpx 24rpx; border: 2rpx solid #E2E8F0; border-radius: 40rpx; font-size: 24rpx; color: #334155; }
 </style>
