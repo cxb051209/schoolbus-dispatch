@@ -1,4 +1,6 @@
 import type { AuthUser } from './auth.js';
+import { db } from './db.js';
+import { taskDetail } from './routes/tasks.js';
 
 export interface ToolCallRecord {
   name: string;
@@ -75,25 +77,91 @@ const TOOLS = [
   },
 ];
 
-async function callDatabaseApi(
-  endpoint: string,
-  token: string,
-  port: number,
-  cookie: string
-): Promise<Record<string, unknown>> {
-  const url = `http://127.0.0.1:${port}/api${endpoint}`;
-  const headers: Record<string, string> = { Authorization: `Bearer ${token}`, 'X-Auth-Token': token };
-  if (cookie) headers.Cookie = cookie;
-  const resp = await fetch(url, { headers });
-  return (await resp.json()) as Record<string, unknown>;
+/** 同源直连 SQLite 执行工具查询，避免云端反向代理/门禁拦截内部 HTTP 回环调用 */
+function localToolData(endpoint: string, user: AuthUser): Record<string, unknown> {
+  const url = new URL(endpoint, 'http://localhost');
+  const path = url.pathname;
+  const q = url.searchParams;
+  const scopeDriver = user.role === 'driver' ? user.driverId : null;
+
+  if (path === '/tasks/analytics/summary') {
+    const filter = scopeDriver ? 'WHERE driver_id = ?' : '';
+    const args = scopeDriver ? [scopeDriver] : [];
+    const statusRows = db.prepare(`SELECT status, COUNT(*) AS count FROM tasks ${filter} GROUP BY status`).all(...args) as Array<{ status: string; count: number }>;
+    const statusMap = Object.fromEntries(statusRows.map((r) => [r.status, r.count]));
+    const total = statusRows.reduce((sum, r) => sum + r.count, 0);
+    return {
+      total,
+      pending: statusMap.pending || 0,
+      in_progress: statusMap.in_progress || 0,
+      completed: statusMap.completed || 0,
+      cancelled: statusMap.cancelled || 0,
+      completion_rate: total ? Math.round(((statusMap.completed || 0) / total) * 100) : 0,
+      alarm_total: (db.prepare('SELECT COUNT(*) AS c FROM alarms').get() as { c: number }).c,
+    };
+  }
+
+  if (path === '/tasks') {
+    const where: string[] = [];
+    const params: unknown[] = [];
+    if (scopeDriver) {
+      where.push('t.driver_id = ?');
+      params.push(scopeDriver);
+    }
+    if (q.get('status') && q.get('status') !== 'all') {
+      where.push('t.status = ?');
+      params.push(q.get('status'));
+    }
+    const keyword = q.get('keyword');
+    if (keyword) {
+      where.push('(t.task_no LIKE ? OR b.plate_no LIKE ? OR d.name LIKE ? OR r.name LIKE ?)');
+      const kw = `%${keyword}%`;
+      params.push(kw, kw, kw, kw);
+    }
+    const sql = `
+      SELECT t.*, b.plate_no, b.qr_token, d.name AS driver_name, r.name AS route_name,
+        (SELECT COUNT(*) FROM alarms a WHERE a.task_id = t.id) AS alarm_records
+      FROM tasks t
+      JOIN buses b ON b.id = t.bus_id
+      JOIN drivers d ON d.id = t.driver_id
+      JOIN routes r ON r.id = t.route_id
+      ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
+      ORDER BY t.planned_start DESC
+      LIMIT ?`;
+    params.push(Math.min(500, Number(q.get('limit')) || 20));
+    return { items: db.prepare(sql).all(...params) };
+  }
+
+  if (path.startsWith('/tasks/')) {
+    const id = Number(path.split('/')[2]);
+    return (taskDetail(id) || {}) as Record<string, unknown>;
+  }
+
+  if (path === '/alarms') {
+    const where = scopeDriver ? 'WHERE t.driver_id = ?' : '';
+    const params = scopeDriver ? [scopeDriver] : [];
+    const items = db.prepare(`
+      SELECT a.*, t.task_no, d.name AS driver_name, b.plate_no, r.name AS route_name
+      FROM alarms a JOIN tasks t ON t.id = a.task_id
+      JOIN drivers d ON d.id = t.driver_id JOIN buses b ON b.id = t.bus_id JOIN routes r ON r.id = t.route_id
+      ${where} ORDER BY a.id DESC LIMIT 100`).all(...params);
+    return { items };
+  }
+
+  if (path === '/routes') {
+    const rows = db.prepare('SELECT * FROM routes ORDER BY id').all() as Array<Record<string, unknown>>;
+    return {
+      items: rows.map((r) => ({ ...r, waypoints: JSON.parse(String(r.waypoints_json)), waypoints_json: undefined })),
+    };
+  }
+
+  return {};
 }
 
 async function executeTool(
   name: string,
   args: Record<string, unknown>,
-  token: string,
-  port: number,
-  cookie: string
+  user: AuthUser
 ): Promise<{ endpoint: string; data: Record<string, unknown>; summary: string; tasks: unknown[] }> {
   let endpoint = '';
   let tasks: unknown[] = [];
@@ -105,33 +173,33 @@ async function executeTool(
       if (args.keyword) q.set('keyword', String(args.keyword));
       q.set('limit', String(args.limit || 20));
       endpoint = `/tasks?${q.toString()}`;
-      const data = await callDatabaseApi(endpoint, token, port, cookie);
+      const data = localToolData(endpoint, user);
       tasks = (data.items as unknown[]) || [];
       summary = `查询到 ${tasks.length} 条任务`;
       return { endpoint, data, summary, tasks };
     }
     case 'get_task_detail': {
       endpoint = `/tasks/${Number(args.task_id)}`;
-      const data = await callDatabaseApi(endpoint, token, port, cookie);
+      const data = localToolData(endpoint, user);
       tasks = data.id ? [data] : [];
       summary = data.id ? `任务 ${data.task_no} 详情` : '未找到该任务';
       return { endpoint, data, summary, tasks };
     }
     case 'get_alarms': {
       endpoint = '/alarms';
-      const data = await callDatabaseApi(endpoint, token, port, cookie);
+      const data = localToolData(endpoint, user);
       summary = `查询到 ${((data.items as unknown[]) || []).length} 条偏离报警`;
       return { endpoint, data, summary, tasks };
     }
     case 'get_analytics': {
       endpoint = '/tasks/analytics/summary';
-      const data = await callDatabaseApi(endpoint, token, port, cookie);
+      const data = localToolData(endpoint, user);
       summary = `任务总数 ${data.total}，完成率 ${data.completion_rate}%`;
       return { endpoint, data, summary, tasks };
     }
     case 'get_routes': {
       endpoint = '/routes';
-      const data = await callDatabaseApi(endpoint, token, port, cookie);
+      const data = localToolData(endpoint, user);
       summary = `查询到 ${((data.items as unknown[]) || []).length} 条路线`;
       return { endpoint, data, summary, tasks };
     }
@@ -196,8 +264,7 @@ export async function runAgent(
   question: string,
   token: string,
   port: number,
-  user: AuthUser,
-  cookie: string = ''
+  user: AuthUser
 ): Promise<AgentResult> {
   const toolCalls: ToolCallRecord[] = [];
   const collected: Array<{ endpoint: string; data: Record<string, unknown>; tasks: unknown[] }> = [];
@@ -235,7 +302,7 @@ export async function runAgent(
           messages.push({ role: 'assistant', content: msg.content || '', tool_calls: msg.tool_calls });
           for (const call of msg.tool_calls) {
             const args = JSON.parse(call.function.arguments || '{}') as Record<string, unknown>;
-            const res = await executeTool(call.function.name, args, token, port, cookie);
+            const res = await executeTool(call.function.name, args, user);
             toolCalls.push({ name: call.function.name, arguments: args, endpoint: res.endpoint, summary: res.summary });
             collected.push(res);
             messages.push({ role: 'tool', tool_call_id: call.id, content: JSON.stringify(res.data).slice(0, 6000) });
@@ -276,7 +343,7 @@ export async function runAgent(
   if (!plan.length) plan.push({ name: 'query_tasks', args: { status: 'all', limit: 20 } });
 
   for (const step of plan) {
-    const res = await executeTool(step.name, step.args, token, port, cookie);
+    const res = await executeTool(step.name, step.args, user);
     toolCalls.push({ name: step.name, arguments: step.args, endpoint: res.endpoint, summary: res.summary });
     collected.push(res);
   }
