@@ -21,6 +21,7 @@ const props = withDefaults(
 
 const container = ref<HTMLElement | null>(null);
 const sdkReady = ref(false);
+const gridId = `map-grid-${Math.random().toString(36).slice(2, 8)}`;
 let map: any = null;
 
 const center = computed(() => props.waypoints[0] || props.position || { lat: 22.54, lng: 113.94 });
@@ -97,13 +98,24 @@ onBeforeUnmount(() => { if (map) map.destroy(); });
     <div v-show="sdkReady" ref="container" class="w-full h-full"></div>
     <div v-if="!sdkReady" class="w-full h-full">
       <svg :viewBox="`0 0 ${svg.w} ${svg.h}`" class="w-full h-full" preserveAspectRatio="xMidYMid meet">
-        <rect width="100%" height="100%" fill="#f8fafc" />
-        <path v-if="svg.route" :d="svg.route" fill="none" stroke="#bfdbfe" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" />
+        <defs>
+          <pattern :id="gridId" width="56" height="56" patternUnits="userSpaceOnUse">
+            <rect width="56" height="56" fill="#eef2f7" />
+            <rect x="4" y="4" width="20" height="20" rx="2" fill="#e6ecf4" />
+            <rect x="32" y="32" width="20" height="20" rx="2" fill="#e6ecf4" />
+            <path d="M0 28 H56 M28 0 V56" stroke="#ffffff" stroke-width="6" />
+            <path d="M0 0 H56 M0 0 V56" stroke="#dbe3ee" stroke-width="1" />
+          </pattern>
+        </defs>
+        <rect width="100%" height="100%" :fill="`url(#${gridId})`" />
+        <path v-if="svg.route" :d="svg.route" fill="none" stroke="#ffffff" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" />
+        <path v-if="svg.route" :d="svg.route" fill="none" stroke="#93c5fd" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" />
         <path v-if="svg.route" :d="svg.route" fill="none" stroke="#2563eb" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
         <path v-if="svg.track" :d="svg.track" fill="none" stroke="#10b981" stroke-width="3" stroke-dasharray="6 4" />
         <g v-for="s in svg.stops" :key="s.idx">
-          <circle :cx="s.x" :cy="s.y" r="7" fill="#2563eb" stroke="#fff" stroke-width="2" />
-          <text :x="s.x" :y="s.y - 13" text-anchor="middle" font-size="11" fill="#334155">{{ s.name }}</text>
+          <circle :cx="s.x" :cy="s.y" r="11" :fill="s.idx === 1 ? '#0f766e' : s.idx === svg.stops.length ? '#dc2626' : '#2563eb'" stroke="#fff" stroke-width="2.5" />
+          <text :x="s.x" :y="s.y + 4" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">{{ s.idx }}</text>
+          <text :x="s.x" :y="s.y - 16" text-anchor="middle" font-size="11" font-weight="600" fill="#334155">{{ s.name }}</text>
         </g>
         <g v-if="svg.bus">
           <circle :cx="svg.bus.x" :cy="svg.bus.y" r="13" :fill="svg.bus.alarm ? '#fee2e2' : '#dbeafe'" />
