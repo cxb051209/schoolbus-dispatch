@@ -48,8 +48,8 @@
           errorMsg.value = '签名画布上下文创建失败'
         }
       },
-      fail: (err : any) => {
-        errorMsg.value = '签名画布初始化失败：' + (err.errMsg ?? '未知错误')
+      fail: () => {
+        errorMsg.value = '签名画布初始化失败，请重新进入签名页'
       }
     })
   }
