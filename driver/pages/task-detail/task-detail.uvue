@@ -29,10 +29,10 @@
   const errorMsg = ref<string>('')
   const busy = ref<boolean>(false)
   const hasSign = ref<boolean>(false)
+  const showSignPad = ref<boolean>(false)
+  const signBase64 = ref<string>('')
   let lastX : number = 0
   let lastY : number = 0
-  let offsetX : number = 0
-  let offsetY : number = 0
   let signContext : CanvasContext | null = null
   let renderingContext : CanvasRenderingContext2D | null = null
   const mapLat = ref<number>(22.54)
@@ -345,28 +345,64 @@
     }
   }
 
+  /** 初始化手写签名画布：使用组件实例定位 canvas，并按设备像素比适配高清屏 */
   function initSignCanvas() : void {
-    if (signContext != null || task.value.status != 'in_progress') return
+    if (signContext != null) return
+    const instance = getCurrentInstance()!.proxy
     uni.createCanvasContextAsync({
       id: 'signCanvas',
+      component: instance!,
       success: (context : CanvasContext) => {
         signContext = context
         const ctx = context.getContext('2d')
         if (ctx == null) return
         renderingContext = ctx
         const canvas = ctx.canvas
-        const dpr = uni.getWindowInfo().pixelRatio
+        const dpr : number = uni.getDeviceInfo().devicePixelRatio ?? 1
         canvas.width = canvas.offsetWidth * dpr
         canvas.height = canvas.offsetHeight * dpr
         ctx.scale(dpr, dpr)
-        const elRect = canvas.getBoundingClientRect()
-        offsetX = elRect.left
-        offsetY = elRect.top
       },
       fail: () => {
-        errorMsg.value = '签名画布初始化失败'
+        errorMsg.value = '签名画布初始化失败，请返回后重新打开签名板'
       }
     })
+  }
+
+  /** 打开独立签名页：不在 scroll-view 内，避免手势滚动与原生视图层级冲突 */
+  function openSignPad() : void {
+    errorMsg.value = ''
+    showSignPad.value = true
+    nextTick(() => {
+      initSignCanvas()
+    })
+  }
+
+  function closeSignPad() : void {
+    showSignPad.value = false
+    signContext = null
+    renderingContext = null
+  }
+
+  function onSignCanvasReady() : void {
+    nextTick(() => {
+      initSignCanvas()
+    })
+  }
+
+  function confirmSign() : void {
+    const ctx = signContext
+    if (!hasSign.value || ctx == null) {
+      errorMsg.value = '请先手写签名后再确认'
+      return
+    }
+    try {
+      signBase64.value = ctx.toDataURL()
+      message.value = '签名已确认，可提交完成任务'
+      closeSignPad()
+    } catch (e : any) {
+      errorMsg.value = '签名导出失败：' + (e.message ?? '未知错误')
+    }
   }
 
   async function load() : Promise<void> {
@@ -387,7 +423,6 @@
       }
       nextTick(() => {
         buildMapData()
-        initSignCanvas()
       })
     } catch (e : any) {
       errorMsg.value = e.message ?? '加载任务失败'
@@ -495,20 +530,33 @@
     })
   }
 
-  /** 手写签名画布（uni-app x Canvas 2D） */
+  /** 手写签名画布（uni-app x Canvas 2D）：实时取画布边界，阻止页面手势抢事件 */
   function touchStart(e : TouchEvent) : void {
-    const touch = e.touches[0]
-    lastX = touch.clientX - offsetX
-    lastY = touch.clientY - offsetY
+    try { e.preventDefault() } catch (_ : any) {}
+    const ctx = renderingContext
+    if (ctx == null) {
+      errorMsg.value = '签名画布未就绪，请稍后再试'
+      return
+    }
+    const touch = e.touches.length > 0 ? e.touches[0] : e.changedTouches[0]
+    const rect = ctx.canvas.getBoundingClientRect()
+    lastX = touch.clientX - rect.left
+    lastY = touch.clientY - rect.top
+    ctx.fillStyle = '#0F172A'
+    ctx.beginPath()
+    ctx.arc(lastX, lastY, 2, 0, Math.PI * 2)
+    ctx.fill()
     hasSign.value = true
   }
 
   function touchMove(e : TouchEvent) : void {
+    try { e.preventDefault() } catch (_ : any) {}
     const ctx = renderingContext
-    if (ctx == null) return
-    const touch = e.touches[0]
-    const x : number = touch.clientX - offsetX
-    const y : number = touch.clientY - offsetY
+    if (ctx == null || !hasSign.value) return
+    const touch = e.touches.length > 0 ? e.touches[0] : e.changedTouches[0]
+    const rect = ctx.canvas.getBoundingClientRect()
+    const x : number = touch.clientX - rect.left
+    const y : number = touch.clientY - rect.top
     ctx.lineWidth = 4
     ctx.lineCap = 'round'
     ctx.lineJoin = 'round'
@@ -527,25 +575,22 @@
       ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height)
     }
     hasSign.value = false
+    signBase64.value = ''
   }
 
   async function completeTask() : Promise<void> {
-    if (!hasSign.value) {
+    if (!hasSign.value || signBase64.value.length == 0) {
       errorMsg.value = '请先手写签名后再完成任务'
-      return
-    }
-    const ctx = signContext
-    if (ctx == null) {
-      errorMsg.value = '签名画布未就绪，请稍后再试'
       return
     }
     busy.value = true
     try {
-      const base64 : string = ctx.toDataURL('image/png')
       const body = makeBody()
-      body.set('signature', base64)
+      body.set('signature', signBase64.value)
       const res = await request('/tasks/' + taskId.value + '/complete', 'POST', body)
       message.value = res.getString('message', '任务已完成')
+      hasSign.value = false
+      signBase64.value = ''
       await load()
     } catch (e : any) {
       errorMsg.value = e.message ?? '提交签名失败'
@@ -556,7 +601,7 @@
 </script>
 
 <template>
-  <scroll-view v-if="loaded" direction="vertical" class="page">
+  <scroll-view v-if="loaded && !showSignPad" direction="vertical" class="page">
     <view class="info-card">
       <view class="row"><text class="k">任务编号</text><text class="v">{{ task.task_no }}</text></view>
       <view class="row"><text class="k">运行路线</text><text class="v">{{ task.route_name }}</text></view>
@@ -607,8 +652,9 @@
     <view v-if="task.status == 'in_progress'" class="card">
       <text class="step">第三步：手写签名完成任务</text>
       <text class="hint">签名是任务完成的必要凭证</text>
-      <canvas id="signCanvas" class="sign" @touchstart="touchStart" @touchmove="touchMove"></canvas>
-      <text class="btn-link" @click="clearSign">清除重签</text>
+      <text v-if="hasSign" class="signed">已手写签名，可提交完成任务</text>
+      <text v-else class="unsigned">尚未签名，请点击下方按钮手写签名</text>
+      <button class="btn-ghost" @click="openSignPad">{{ hasSign ? '重新手写签名' : '打开手写签名板' }}</button>
       <button class="btn-primary" :disabled="busy" @click="completeTask">提交签名并结束任务</button>
     </view>
 
@@ -618,6 +664,20 @@
       <text class="hint">累计偏离报警：{{ task.alarm_count }} 次</text>
     </view>
   </scroll-view>
+
+  <!-- 独立签名页：不与 scroll-view 共存，避免触摸滚动与原生图层遮挡 -->
+  <view v-else-if="showSignPad" class="sign-page">
+    <text class="sign-title">手写签名</text>
+    <text class="hint">请在下方白色区域手写签名，完成后点「确认签名」</text>
+    <text v-if="errorMsg.length > 0" class="err">{{ errorMsg }}</text>
+    <canvas id="signCanvas" class="sign" @ready="onSignCanvasReady"
+      @touchstart="touchStart" @touchmove="touchMove"></canvas>
+    <text class="btn-link" @click="clearSign">清除重签</text>
+    <view class="btn-row">
+      <button class="btn-ghost" @click="closeSignPad">取消</button>
+      <button class="btn-primary" @click="confirmSign">确认签名</button>
+    </view>
+  </view>
 </template>
 
 <style>
@@ -639,9 +699,14 @@
   .btn-danger { background-color: #FEF2F2; color: #DC2626; border: 2rpx solid #FECACA; border-radius: 14rpx; font-size: 26rpx; flex: 1; }
   .btn-row { display: flex; margin-top: 20rpx; }
   .btn-row .btn-primary { flex: 1; margin-top: 0; }
+  .btn-row .btn-ghost { flex: 1; margin-top: 0; }
   .btn-row .btn-danger { margin-top: 0; }
   .btn-link { display: flex; text-align: right; color: #2563EB; font-size: 22rpx; margin-top: 16rpx; }
   .legend { display: flex; font-size: 20rpx; color: #64748B; margin-top: 10rpx; }
   .map { width: 100%; height: 420rpx; margin-top: 16rpx; background-color: #F1F5F9; border: 2rpx solid #E2E8F0; border-radius: 12rpx; }
-  .sign { width: 100%; height: 300rpx; margin-top: 20rpx; background-color: #FFFFFF; border: 4rpx dashed #CBD5E1; border-radius: 12rpx; }
+  .sign { width: 100%; height: 620rpx; margin-top: 28rpx; background-color: #FFFFFF; border: 4rpx dashed #CBD5E1; border-radius: 12rpx; }
+  .sign-page { flex: 1; padding: 36rpx; background-color: #F8FAFC; }
+  .sign-title { display: flex; font-size: 36rpx; font-weight: 700; color: #0F172A; }
+  .signed { display: flex; margin-top: 16rpx; font-size: 24rpx; color: #047857; }
+  .unsigned { display: flex; margin-top: 16rpx; font-size: 24rpx; color: #B45309; }
 </style>
