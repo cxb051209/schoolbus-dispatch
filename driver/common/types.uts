@@ -36,6 +36,19 @@ export type QueryLog = {
   created_at : string
 }
 
+export type MapPoint = {
+  name : string
+  lat : number
+  lng : number
+}
+
+export type TrackPoint = {
+  lat : number
+  lng : number
+  alarm : number
+  deviation : number
+}
+
 export function str(o : UTSJSONObject, k : string) : string {
   return o.getString(k, '')
 }
@@ -91,6 +104,31 @@ export function toTaskList(items : Array<UTSJSONObject>) : Array<DriverTask> {
   const out : Array<DriverTask> = []
   for (let i = 0; i < items.length; i++) {
     out.push(toTask(items[i]))
+  }
+  return out
+}
+
+export function toPoints(items : Array<UTSJSONObject>) : Array<MapPoint> {
+  const out : Array<MapPoint> = []
+  for (let i = 0; i < items.length; i++) {
+    out.push({
+      name: str(items[i], 'name'),
+      lat: num(items[i], 'lat'),
+      lng: num(items[i], 'lng')
+    } as MapPoint)
+  }
+  return out
+}
+
+export function toTracks(items : Array<UTSJSONObject>) : Array<TrackPoint> {
+  const out : Array<TrackPoint> = []
+  for (let i = 0; i < items.length; i++) {
+    out.push({
+      lat: num(items[i], 'lat'),
+      lng: num(items[i], 'lng'),
+      alarm: num(items[i], 'alarm'),
+      deviation: num(items[i], 'deviation')
+    } as TrackPoint)
   }
   return out
 }

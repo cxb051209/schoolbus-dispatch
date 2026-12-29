@@ -1,6 +1,6 @@
 <script setup lang="uts">
   import { request, makeBody } from '../../common/api.uts'
-  import { DriverTask, fmtTime, statusLabel, toTask } from '../../common/types.uts'
+  import { DriverTask, MapPoint, TrackPoint, fmtTime, statusLabel, toTask, toPoints, toTracks, jsonArray, obj, num } from '../../common/types.uts'
 
   /** 模板中不能直接调用导入函数（uni-app x 会生成 unref(fn)(...)），用本地函数转发 */
   function statusText(s : string) : string {
@@ -35,26 +35,184 @@
   let offsetY : number = 0
   let signContext : CanvasContext | null = null
   let renderingContext : CanvasRenderingContext2D | null = null
+  let mapContext : CanvasContext | null = null
+  let mapRendering : CanvasRenderingContext2D | null = null
+  let mapW : number = 0
+  let mapH : number = 0
+  const waypoints = ref<Array<MapPoint>>([])
+  const tracks = ref<Array<TrackPoint>>([])
+  const hasPos = ref<boolean>(false)
+  const posLat = ref<number>(0)
+  const posLng = ref<number>(0)
+  const posAlarm = ref<number>(0)
+  const posDeviation = ref<number>(0)
 
-  async function load() : Promise<void> {
-    try {
-      const res = await request('/tasks/' + taskId.value)
-      task.value = toTask(res)
-      loaded.value = true
-      if (task.value.tracking_count > 0) {
-        progress.value = Math.min(0.92, 0.08 + task.value.tracking_count * 0.06)
-      }
-    } catch (e : any) {
-      errorMsg.value = e.message ?? '加载任务失败'
+  /** 绘制路线跟踪地图：规划路线、已行驶轨迹、实时校车位置与偏离报警 */
+  function drawRouteMap() : void {
+    const ctx = mapRendering
+    if (ctx == null || mapW <= 0 || mapH <= 0) return
+    const w : number = mapW
+    const h : number = mapH
+    ctx.clearRect(0, 0, w, h)
+    ctx.fillStyle = '#F1F5F9'
+    ctx.fillRect(0, 0, w, h)
+    ctx.strokeStyle = '#E2E8F0'
+    ctx.lineWidth = 1
+    for (let gx = 0; gx < w; gx += 40) {
+      ctx.beginPath()
+      ctx.moveTo(gx, 0)
+      ctx.lineTo(gx, h)
+      ctx.stroke()
     }
+    for (let gy = 0; gy < h; gy += 40) {
+      ctx.beginPath()
+      ctx.moveTo(0, gy)
+      ctx.lineTo(w, gy)
+      ctx.stroke()
+    }
+
+    const wps = waypoints.value
+    const trs = tracks.value
+    const allLats : Array<number> = []
+    const allLngs : Array<number> = []
+    for (let i = 0; i < wps.length; i++) {
+      allLats.push(wps[i].lat)
+      allLngs.push(wps[i].lng)
+    }
+    for (let i = 0; i < trs.length; i++) {
+      allLats.push(trs[i].lat)
+      allLngs.push(trs[i].lng)
+    }
+    if (hasPos.value) {
+      allLats.push(posLat.value)
+      allLngs.push(posLng.value)
+    }
+    if (allLats.length == 0) {
+      ctx.fillStyle = '#94A3B8'
+      ctx.font = '13px sans-serif'
+      ctx.fillText('暂无路线数据', 16, 30)
+      return
+    }
+
+    let minLat : number = allLats[0]
+    let maxLat : number = allLats[0]
+    let minLng : number = allLngs[0]
+    let maxLng : number = allLngs[0]
+    for (let i = 1; i < allLats.length; i++) {
+      if (allLats[i] < minLat) minLat = allLats[i]
+      if (allLats[i] > maxLat) maxLat = allLats[i]
+      if (allLngs[i] < minLng) minLng = allLngs[i]
+      if (allLngs[i] > maxLng) maxLng = allLngs[i]
+    }
+    const spanLat : number = Math.max(maxLat - minLat, 0.008)
+    const spanLng : number = Math.max(maxLng - minLng, 0.008)
+    const pad : number = 34
+    const fnX = (lng : number) : number => pad + ((lng - minLng) / spanLng) * (w - pad * 2)
+    const fnY = (lat : number) : number => h - pad - ((lat - minLat) / spanLat) * (h - pad * 2)
+
+    if (wps.length >= 2) {
+      ctx.strokeStyle = '#2563EB'
+      ctx.lineWidth = 5
+      ctx.lineCap = 'round'
+      ctx.lineJoin = 'round'
+      ctx.beginPath()
+      for (let i = 0; i < wps.length; i++) {
+        const px : number = fnX(wps[i].lng)
+        const py : number = fnY(wps[i].lat)
+        if (i == 0) ctx.moveTo(px, py)
+        else ctx.lineTo(px, py)
+      }
+      ctx.stroke()
+    }
+
+    if (trs.length >= 2) {
+      ctx.strokeStyle = '#10B981'
+      ctx.lineWidth = 4
+      ctx.lineCap = 'round'
+      ctx.lineJoin = 'round'
+      ctx.beginPath()
+      for (let i = 0; i < trs.length; i++) {
+        const px : number = fnX(trs[i].lng)
+        const py : number = fnY(trs[i].lat)
+        if (i == 0) ctx.moveTo(px, py)
+        else ctx.lineTo(px, py)
+      }
+      ctx.stroke()
+    }
+
+    for (let i = 0; i < wps.length; i++) {
+      const px : number = fnX(wps[i].lng)
+      const py : number = fnY(wps[i].lat)
+      ctx.beginPath()
+      ctx.arc(px, py, 6, 0, 6.2832)
+      ctx.fillStyle = '#2563EB'
+      ctx.fill()
+      ctx.lineWidth = 2
+      ctx.strokeStyle = '#FFFFFF'
+      ctx.stroke()
+      ctx.fillStyle = '#334155'
+      ctx.font = '11px sans-serif'
+      ctx.fillText(wps[i].name, px + 9, py - 6)
+    }
+
+    if (hasPos.value) {
+      const bx : number = fnX(posLng.value)
+      const by : number = fnY(posLat.value)
+      if (posAlarm.value > 0) {
+        ctx.beginPath()
+        ctx.arc(bx, by, 16, 0, 6.2832)
+        ctx.fillStyle = '#FECACA'
+        ctx.fill()
+      }
+      ctx.beginPath()
+      ctx.arc(bx, by, 8, 0, 6.2832)
+      ctx.fillStyle = '#DC2626'
+      ctx.fill()
+      ctx.lineWidth = 2
+      ctx.strokeStyle = '#FFFFFF'
+      ctx.stroke()
+      ctx.fillStyle = posAlarm.value > 0 ? '#DC2626' : '#047857'
+      ctx.font = 'bold 12px sans-serif'
+      const label : string = posAlarm.value > 0
+        ? '校车偏离 ' + Math.round(posDeviation.value) + ' 米'
+        : '校车当前位置'
+      ctx.fillText(label, Math.min(bx + 12, w - 140), Math.max(by - 10, 18))
+    }
+
+    ctx.fillStyle = '#64748B'
+    ctx.font = '10px sans-serif'
+    ctx.fillText('蓝线：规划路线   绿线：已行驶轨迹   红点：校车位置', 10, h - 10)
   }
 
-  onLoad((options : OnLoadOptions) => {
-    taskId.value = parseInt(options['id'] ?? '0')
-    load()
-  })
+  function initMapCanvas() : void {
+    if (mapContext != null) {
+      drawRouteMap()
+      return
+    }
+    uni.createCanvasContextAsync({
+      id: 'routeMapCanvas',
+      success: (context : CanvasContext) => {
+        mapContext = context
+        const ctx = context.getContext('2d')
+        if (ctx == null) return
+        mapRendering = ctx
+        const canvas = ctx.canvas
+        const dpr = uni.getWindowInfo().pixelRatio
+        mapW = canvas.offsetWidth
+        mapH = canvas.offsetHeight
+        canvas.width = mapW * dpr
+        canvas.height = mapH * dpr
+        ctx.scale(dpr, dpr)
+        drawRouteMap()
+      },
+      fail: () => {
+        errorMsg.value = '路线地图初始化失败'
+      }
+    })
+  }
 
-  onReady(() => {
+  function initSignCanvas() : void {
+    if (signContext != null || task.value.status != 'in_progress') return
     uni.createCanvasContextAsync({
       id: 'signCanvas',
       success: (context : CanvasContext) => {
@@ -75,6 +233,36 @@
         errorMsg.value = '签名画布初始化失败'
       }
     })
+  }
+
+  async function load() : Promise<void> {
+    try {
+      const res = await request('/tasks/' + taskId.value)
+      task.value = toTask(res)
+      waypoints.value = toPoints(jsonArray(res, 'waypoints'))
+      tracks.value = toTracks(jsonArray(res, 'tracking'))
+      const lastPos = obj(res, 'last_position')
+      hasPos.value = num(lastPos, 'lat') != 0 || num(lastPos, 'lng') != 0
+      posLat.value = num(lastPos, 'lat')
+      posLng.value = num(lastPos, 'lng')
+      posAlarm.value = num(lastPos, 'alarm')
+      posDeviation.value = num(lastPos, 'deviation')
+      loaded.value = true
+      if (task.value.tracking_count > 0) {
+        progress.value = Math.min(0.92, 0.08 + task.value.tracking_count * 0.06)
+      }
+      nextTick(() => {
+        initMapCanvas()
+        initSignCanvas()
+      })
+    } catch (e : any) {
+      errorMsg.value = e.message ?? '加载任务失败'
+    }
+  }
+
+  onLoad((options : OnLoadOptions) => {
+    taskId.value = parseInt(options['id'] ?? '0')
+    load()
   })
 
   /** 扫码认定：调用 uni.scanCode 获取校车二维码并校验 */
@@ -247,6 +435,13 @@
     <text v-if="message.length > 0" class="msg">{{ message }}</text>
     <text v-if="errorMsg.length > 0" class="err">{{ errorMsg }}</text>
 
+    <!-- 路线跟踪地图 -->
+    <view class="card">
+      <text class="step">路线跟踪地图</text>
+      <text class="hint">实时显示规划路线、行驶轨迹、校车位置与偏离报警</text>
+      <canvas id="routeMapCanvas" class="map"></canvas>
+    </view>
+
     <!-- 第一步：扫码认定 -->
     <view v-if="task.status == 'pending'" class="card">
       <text class="step">第一步：扫描校车二维码认定任务</text>
@@ -307,5 +502,6 @@
   .btn-row .btn-primary { flex: 1; margin-top: 0; }
   .btn-row .btn-danger { margin-top: 0; }
   .btn-link { display: flex; text-align: right; color: #2563EB; font-size: 22rpx; margin-top: 16rpx; }
+  .map { width: 100%; height: 420rpx; margin-top: 16rpx; background-color: #F1F5F9; border: 2rpx solid #E2E8F0; border-radius: 12rpx; }
   .sign { width: 100%; height: 300rpx; margin-top: 20rpx; background-color: #FFFFFF; border: 4rpx dashed #CBD5E1; border-radius: 12rpx; }
 </style>
