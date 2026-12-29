@@ -28,6 +28,13 @@ function openEdit(d: any) {
 }
 async function save() {
   error.value = '';
+  if (editing.value && form.status === 'inactive') {
+    const old = items.value.find((d) => d.id === editing.value);
+    if (old && old.status === 'active'
+      && !confirm('停用后该司机将立即无法登录，已登录会话失效，且不能再分派新任务；历史任务记录保留。确认停用？')) {
+      return;
+    }
+  }
   try {
     if (editing.value) {
       await api(`/drivers/${editing.value}`, { method: 'PUT', body: JSON.stringify(form) });
@@ -109,6 +116,7 @@ async function remove(id: number) {
           <div v-if="!editing"><label class="label">登录账号</label><input v-model="form.username" class="input" placeholder="driver5" /></div>
           <div v-if="!editing"><label class="label">初始密码</label><input v-model="form.password" class="input" /></div>
         </div>
+        <p class="text-xs text-slate-500 mt-3">停用后司机无法登录，已登录会话立即失效，且不能分派新任务；已产生的任务与轨迹记录保留。</p>
         <p v-if="error" class="text-xs text-red-600 mt-3">{{ error }}</p>
         <div class="flex justify-end gap-2 mt-6">
           <button class="btn-ghost" @click="showForm = false">取消</button>

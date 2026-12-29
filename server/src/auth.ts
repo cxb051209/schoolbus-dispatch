@@ -1,5 +1,6 @@
 import jwt from 'jsonwebtoken';
 import type { Request, Response, NextFunction } from 'express';
+import { db } from './db.js';
 
 export type Role = 'admin' | 'driver';
 
@@ -28,6 +29,13 @@ export function signToken(user: AuthUser): string {
   return jwt.sign(user, secret(), { expiresIn: '12h' });
 }
 
+/** 司机是否处于在岗状态：停用后禁止登录、操作与分派新任务 */
+export function isDriverActive(driverId: number | null): boolean {
+  if (!driverId) return false;
+  const row = db.prepare('SELECT status FROM drivers WHERE id=?').get(driverId) as { status: string } | undefined;
+  return row?.status === 'active';
+}
+
 export function authRequired(req: Request, res: Response, next: NextFunction): void {
   // 部分反向代理会占用 Authorization 头，优先读取独立的 X-Auth-Token
   const custom = (req.headers['x-auth-token'] as string) || '';
@@ -38,7 +46,12 @@ export function authRequired(req: Request, res: Response, next: NextFunction): v
     return;
   }
   try {
-    req.user = jwt.verify(token, secret()) as AuthUser;
+    const user = jwt.verify(token, secret()) as AuthUser;
+    if (user.role === 'driver' && user.driverId && !isDriverActive(user.driverId)) {
+      res.status(401).json({ error: '司机账号已停用，请联系管理员' });
+      return;
+    }
+    req.user = user;
     next();
   } catch {
     res.status(401).json({ error: '令牌无效或已过期，请重新登录' });

@@ -16,7 +16,14 @@ export async function api<T = any>(path: string, options: RequestInit = {}): Pro
   if (token) { headers.Authorization = `Bearer ${token}`; headers['X-Auth-Token'] = token; }
   const resp = await fetch(`/api${path}`, { ...options, headers });
   const data = await resp.json().catch(() => ({}));
-  if (!resp.ok) throw new Error(data.error || `请求失败 (${resp.status})`);
+  if (!resp.ok) {
+    if (resp.status === 401 && token) {
+      clearToken();
+      alert(data.error || '登录已过期，请重新登录');
+      location.href = '/driver/';
+    }
+    throw new Error(data.error || `请求失败 (${resp.status})`);
+  }
   return data as T;
 }
 

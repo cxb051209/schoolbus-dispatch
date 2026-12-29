@@ -73,9 +73,10 @@ function doRequest(path : string, method : RequestMethod, body : UTSJSONObject |
         const code : number = res.statusCode
         const data : UTSJSONObject | null = res.data
         if (code == 401) {
+          const msg : string = data == null ? '' : data.getString('error', '')
           uni.removeStorageSync(TOKEN_KEY)
           uni.reLaunch({ url: '/pages/login/login' })
-          reject(new Error('登录已过期，请重新登录'))
+          reject(new Error(msg.length > 0 ? msg : '登录已过期，请重新登录'))
           return
         }
         if (code >= 200 && code < 300) {

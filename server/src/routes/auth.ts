@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import { db } from '../db.js';
-import { authRequired, signToken, type AuthUser } from '../auth.js';
+import { authRequired, isDriverActive, signToken, type AuthUser } from '../auth.js';
 
 export const authRouter = Router();
 
@@ -18,6 +18,10 @@ authRouter.post('/login', (req, res) => {
     | undefined;
   if (!row || !bcrypt.compareSync(password, row.password_hash)) {
     res.status(401).json({ error: '用户名或密码错误' });
+    return;
+  }
+  if (row.role === 'driver' && row.driver_id && !isDriverActive(row.driver_id)) {
+    res.status(403).json({ error: '该司机已停用，无法登录，请联系管理员' });
     return;
   }
   const user: AuthUser = {

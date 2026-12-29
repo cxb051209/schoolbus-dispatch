@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { db, nowLocal, waypointsOf } from '../db.js';
-import { authRequired, requireAdmin, requireDriver } from '../auth.js';
+import { authRequired, isDriverActive, requireAdmin, requireDriver } from '../auth.js';
 import { distanceToRoute, interpolateRoute } from '../geo.js';
 
 export const tasksRouter = Router();
@@ -183,6 +183,10 @@ tasksRouter.post('/', authRequired, requireAdmin, (req, res) => {
     res.status(400).json({ error: '该车辆处于维修状态，不能分派任务' });
     return;
   }
+  if (!isDriverActive(Number(driver_id))) {
+    res.status(400).json({ error: '该司机已停用，不能分派任务' });
+    return;
+  }
   const taskNo = `SB${new Date().getFullYear()}${String(Date.now()).slice(-6)}`;
   const info = db
     .prepare(
@@ -199,6 +203,10 @@ tasksRouter.put('/:id', authRequired, requireAdmin, (req, res) => {
   const current = db.prepare('SELECT * FROM tasks WHERE id=?').get(id) as Record<string, unknown> | undefined;
   if (!current) {
     res.status(404).json({ error: '任务不存在' });
+    return;
+  }
+  if (driver_id != null && Number(driver_id) !== Number(current.driver_id) && !isDriverActive(Number(driver_id))) {
+    res.status(400).json({ error: '该司机已停用，不能改派任务' });
     return;
   }
   db.prepare(
