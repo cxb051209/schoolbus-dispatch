@@ -75,6 +75,8 @@ function drawSdkMap() {
   map = new TMap.Map(container.value, {
     zoom: props.zoom,
     center: new TMap.LatLng(c.lat, c.lng),
+    viewMode: '2D',
+    showControl: false,
   });
   if (props.waypoints.length >= 2) {
     polyline = new TMap.MultiPolyline({
@@ -141,8 +143,8 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="relative w-full overflow-hidden rounded-lg border border-slate-200 bg-slate-100" :style="{ height }">
-    <div v-show="sdkReady" ref="container" class="w-full h-full"></div>
+  <div class="relative isolate w-full overflow-hidden rounded-lg border border-slate-200 bg-slate-100" :style="{ height }">
+    <div v-show="sdkReady" ref="container" class="map-sdk-host w-full h-full"></div>
     <div v-if="!sdkReady" class="w-full h-full">
       <svg :viewBox="`0 0 ${svg.w} ${svg.h}`" class="w-full h-full" preserveAspectRatio="xMidYMid meet">
         <defs>
@@ -192,3 +194,12 @@ onBeforeUnmount(() => {
     </div>
   </div>
 </template>
+
+<style scoped>
+/* 禁用 SDK 默认指北针/缩放控件，避免多地图叠加时遮挡弹窗 */
+.map-sdk-host :deep([class*='tmap-control']),
+.map-sdk-host :deep([class*='tmap-compass']),
+.map-sdk-host :deep([class*='tmap-zoom']) {
+  display: none !important;
+}
+</style>

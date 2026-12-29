@@ -51,7 +51,12 @@ function draw() {
   if (!TMap || !container.value) return;
   if (map) { map.destroy(); map = null; }
   const c = center.value;
-  map = new TMap.Map(container.value, { zoom: props.zoom, center: new TMap.LatLng(c.lat, c.lng) });
+  map = new TMap.Map(container.value, {
+    zoom: props.zoom,
+    center: new TMap.LatLng(c.lat, c.lng),
+    viewMode: '2D',
+    showControl: false,
+  });
   if (props.waypoints.length >= 2) {
     new TMap.MultiPolyline({
       map,
@@ -94,8 +99,8 @@ onBeforeUnmount(() => { if (map) map.destroy(); });
 </script>
 
 <template>
-  <div class="relative w-full overflow-hidden rounded-lg border border-slate-200 bg-slate-100" :style="{ height }">
-    <div v-show="sdkReady" ref="container" class="w-full h-full"></div>
+  <div class="relative isolate w-full overflow-hidden rounded-lg border border-slate-200 bg-slate-100" :style="{ height }">
+    <div v-show="sdkReady" ref="container" class="map-sdk-host w-full h-full"></div>
     <div v-if="!sdkReady" class="w-full h-full">
       <svg :viewBox="`0 0 ${svg.w} ${svg.h}`" class="w-full h-full" preserveAspectRatio="xMidYMid meet">
         <defs>
@@ -131,3 +136,11 @@ onBeforeUnmount(() => { if (map) map.destroy(); });
     </div>
   </div>
 </template>
+
+<style scoped>
+.map-sdk-host :deep([class*='tmap-control']),
+.map-sdk-host :deep([class*='tmap-compass']),
+.map-sdk-host :deep([class*='tmap-zoom']) {
+  display: none !important;
+}
+</style>
