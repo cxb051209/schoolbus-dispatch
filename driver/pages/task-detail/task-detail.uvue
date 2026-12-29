@@ -35,6 +35,14 @@
   let offsetY : number = 0
   let signContext : CanvasContext | null = null
   let renderingContext : CanvasRenderingContext2D | null = null
+  const mapLat = ref<number>(22.54)
+  const mapLng = ref<number>(113.94)
+  const mapScale = ref<number>(14)
+  const mapMarkers = ref<Array<Marker>>([])
+  const mapPolyline = ref<Array<Polyline>>([])
+  const mapCircles = ref<Array<Circle>>([])
+  const mapInclude = ref<Array<LocationObject>>([])
+  const useRealMap = ref<boolean>(true)
   let mapContext : CanvasContext | null = null
   let mapRendering : CanvasRenderingContext2D | null = null
   let mapW : number = 0
@@ -46,6 +54,122 @@
   const posLng = ref<number>(0)
   const posAlarm = ref<number>(0)
   const posDeviation = ref<number>(0)
+
+  /** 构建腾讯地图标记、规划路线、轨迹与偏离警示圈 */
+  function buildMapData() : void {
+    const wps = waypoints.value
+    const trs = tracks.value
+    const pts = [] as Array<LocationObject>
+    for (let i = 0; i < wps.length; i++) {
+      pts.push({ latitude: wps[i].lat, longitude: wps[i].lng } as LocationObject)
+    }
+    for (let i = 0; i < trs.length; i++) {
+      pts.push({ latitude: trs[i].lat, longitude: trs[i].lng } as LocationObject)
+    }
+    if (hasPos.value) {
+      pts.push({ latitude: posLat.value, longitude: posLng.value } as LocationObject)
+    }
+    if (pts.length == 0) {
+      mapMarkers.value = []
+      mapPolyline.value = []
+      mapCircles.value = []
+      mapInclude.value = []
+      return
+    }
+
+    mapLat.value = pts[0].latitude
+    mapLng.value = pts[0].longitude
+    mapInclude.value = pts
+
+    const markers = [] as Array<Marker>
+    for (let i = 0; i < wps.length; i++) {
+      const isFirst : boolean = i == 0
+      const isLast : boolean = i == wps.length - 1
+      const icon : string = isFirst ? '/static/marker-green.png' : isLast ? '/static/marker-red.png' : '/static/marker-blue.png'
+      markers.push({
+        id: i + 1,
+        latitude: wps[i].lat,
+        longitude: wps[i].lng,
+        title: wps[i].name,
+        iconPath: icon,
+        width: 28,
+        height: 28,
+        anchor: { x: 0.5, y: 0.5 } as Anchor,
+        callout: {
+          content: wps[i].name,
+          color: '#0F172A',
+          fontSize: 11,
+          borderRadius: 4,
+          bgColor: '#FFFFFF',
+          padding: 4,
+          display: 'ALWAYS'
+        } as MapMarkerCallout
+      } as Marker)
+    }
+    if (hasPos.value) {
+      markers.push({
+        id: 999,
+        latitude: posLat.value,
+        longitude: posLng.value,
+        title: posAlarm.value > 0 ? '校车偏离 ' + Math.round(posDeviation.value) + ' 米' : '校车当前位置',
+        iconPath: '/static/marker-red.png',
+        width: 32,
+        height: 32,
+        anchor: { x: 0.5, y: 0.5 } as Anchor,
+        callout: {
+          content: posAlarm.value > 0 ? '偏离 ' + Math.round(posDeviation.value) + ' 米' : '校车当前位置',
+          color: posAlarm.value > 0 ? '#DC2626' : '#047857',
+          fontSize: 11,
+          borderRadius: 4,
+          bgColor: '#FFFFFF',
+          padding: 4,
+          display: 'ALWAYS'
+        } as MapMarkerCallout
+      } as Marker)
+    }
+    mapMarkers.value = markers
+
+    const lines = [] as Array<Polyline>
+    if (wps.length >= 2) {
+      const path = [] as Array<LocationObject>
+      for (let i = 0; i < wps.length; i++) {
+        path.push({ latitude: wps[i].lat, longitude: wps[i].lng } as LocationObject)
+      }
+      lines.push({
+        points: path,
+        color: '#2563EB',
+        width: 6,
+        borderColor: '#FFFFFF',
+        borderWidth: 1
+      } as Polyline)
+    }
+    if (trs.length >= 2) {
+      const path = [] as Array<LocationObject>
+      for (let i = 0; i < trs.length; i++) {
+        path.push({ latitude: trs[i].lat, longitude: trs[i].lng } as LocationObject)
+      }
+      lines.push({
+        points: path,
+        color: '#10B981',
+        width: 4,
+        dottedLine: true
+      } as Polyline)
+    }
+    mapPolyline.value = lines
+
+    const circles = [] as Array<Circle>
+    if (hasPos.value && posAlarm.value > 0) {
+      circles.push({
+        latitude: posLat.value,
+        longitude: posLng.value,
+        radius: 80,
+        strokeWidth: 3,
+        color: '#DC2626',
+        fillColor: '#FEE2E2AA'
+      } as Circle)
+    }
+    mapCircles.value = circles
+  }
 
   /** 绘制路线跟踪地图：规划路线、已行驶轨迹、实时校车位置与偏离报警 */
   function drawRouteMap() : void {
@@ -211,6 +335,16 @@
     })
   }
 
+  /** 真实地图与路线示意图切换，避免地图 Key 异常时无可视化 */
+  function toggleMap() : void {
+    useRealMap.value = !useRealMap.value
+    if (!useRealMap.value) {
+      nextTick(() => {
+        initMapCanvas()
+      })
+    }
+  }
+
   function initSignCanvas() : void {
     if (signContext != null || task.value.status != 'in_progress') return
     uni.createCanvasContextAsync({
@@ -252,7 +386,7 @@
         progress.value = Math.min(0.92, 0.08 + task.value.tracking_count * 0.06)
       }
       nextTick(() => {
-        initMapCanvas()
+        buildMapData()
         initSignCanvas()
       })
     } catch (e : any) {
@@ -439,7 +573,12 @@
     <view class="card">
       <text class="step">路线跟踪地图</text>
       <text class="hint">实时显示规划路线、行驶轨迹、校车位置与偏离报警</text>
-      <canvas id="routeMapCanvas" class="map"></canvas>
+      <map v-if="useRealMap" id="routeMap" class="map" :latitude="mapLat" :longitude="mapLng" :scale="mapScale"
+        :markers="mapMarkers" :polyline="mapPolyline" :circles="mapCircles" :include-points="mapInclude"
+        :show-compass="true" :enable-zoom="true" :enable-scroll="true"></map>
+      <canvas v-else id="routeMapCanvas" class="map"></canvas>
+      <text class="legend">蓝线：规划路线   绿线：已行驶轨迹   红点：校车位置</text>
+      <text class="btn-link" @click="toggleMap">{{ useRealMap ? '切换路线示意图' : '切换腾讯地图底图' }}</text>
     </view>
 
     <!-- 第一步：扫码认定 -->
@@ -502,6 +641,7 @@
   .btn-row .btn-primary { flex: 1; margin-top: 0; }
   .btn-row .btn-danger { margin-top: 0; }
   .btn-link { display: flex; text-align: right; color: #2563EB; font-size: 22rpx; margin-top: 16rpx; }
+  .legend { display: flex; font-size: 20rpx; color: #64748B; margin-top: 10rpx; }
   .map { width: 100%; height: 420rpx; margin-top: 16rpx; background-color: #F1F5F9; border: 2rpx solid #E2E8F0; border-radius: 12rpx; }
   .sign { width: 100%; height: 300rpx; margin-top: 20rpx; background-color: #FFFFFF; border: 4rpx dashed #CBD5E1; border-radius: 12rpx; }
 </style>

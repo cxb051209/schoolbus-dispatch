@@ -15,7 +15,14 @@
 			"android.permission.ACCESS_COARSE_LOCATION"
 		],
 		"distribute": {
-			"packagename": "com.schoolbus.driver"
+			"packagename": "com.schoolbus.driver",
+			"modules": {
+				"uni-map": {
+					"tencent": {
+						"key": "EJ5BZ-FLVLZ-FIWXP-TLI4Z-BS4X3-ZFF7V"
+					}
+				}
+			}
 		}
 	},
 	"app-ios": {
