@@ -1,0 +1,162 @@
+<script setup lang="uts">
+  const errorMsg = ref<string>('')
+  const hasSign = ref<boolean>(false)
+  let lastX : number = 0
+  let lastY : number = 0
+  let renderingContext : CanvasRenderingContext2D | null = null
+
+  /** 统一初始化画布：App 端优先同步获取 DOM 元素，异步方式兜底 */
+  function attachCanvas(canvas : UniCanvasElement) : void {
+    const ctx = canvas.getContext('2d')
+    if (ctx == null) {
+      errorMsg.value = '无法获取签名画布上下文'
+      return
+    }
+    renderingContext = ctx
+    try {
+      const dpr : number = uni.getDeviceInfo().devicePixelRatio ?? 1
+      const w : number = canvas.offsetWidth
+      const h : number = canvas.offsetHeight
+      if (w > 0 && h > 0) {
+        canvas.width = w * dpr
+        canvas.height = h * dpr
+        ctx.scale(dpr, dpr)
+      }
+    } catch (_ : any) {
+      // App 端部分版本画布尺寸只读，保持默认尺寸继续绘制
+    }
+  }
+
+  function initCanvas() : void {
+    if (renderingContext != null) return
+    try {
+      const el = uni.getElementById('signCanvas') as UniCanvasElement
+      if (el != null) {
+        attachCanvas(el)
+      }
+    } catch (_ : any) {
+    }
+    if (renderingContext != null) return
+    uni.createCanvasContextAsync({
+      id: 'signCanvas',
+      component: getCurrentInstance()!.proxy,
+      success: (context : CanvasContext) => {
+        const ctx = context.getContext('2d')
+        if (ctx != null) {
+          attachCanvas(ctx.canvas)
+        } else {
+          errorMsg.value = '签名画布上下文创建失败'
+        }
+      },
+      fail: (err : any) => {
+        errorMsg.value = '签名画布初始化失败：' + (err.errMsg ?? '未知错误')
+      }
+    })
+  }
+
+  function onCanvasReady() : void {
+    initCanvas()
+  }
+
+  onReady(() => {
+    initCanvas()
+  })
+
+  function touchStart(e : TouchEvent) : void {
+    try { e.preventDefault() } catch (_ : any) {}
+    const ctx = renderingContext
+    if (ctx == null) {
+      initCanvas()
+      errorMsg.value = '签名画布未就绪，请稍后再试'
+      return
+    }
+    errorMsg.value = ''
+    const touch = e.touches.length > 0 ? e.touches[0] : e.changedTouches[0]
+    const rect = ctx.canvas.getBoundingClientRect()
+    lastX = touch.clientX - rect.left
+    lastY = touch.clientY - rect.top
+    ctx.fillStyle = '#0F172A'
+    ctx.beginPath()
+    ctx.arc(lastX, lastY, 2, 0, Math.PI * 2)
+    ctx.fill()
+    hasSign.value = true
+  }
+
+  function touchMove(e : TouchEvent) : void {
+    try { e.preventDefault() } catch (_ : any) {}
+    const ctx = renderingContext
+    if (ctx == null || !hasSign.value) return
+    const touch = e.touches.length > 0 ? e.touches[0] : e.changedTouches[0]
+    const rect = ctx.canvas.getBoundingClientRect()
+    const x : number = touch.clientX - rect.left
+    const y : number = touch.clientY - rect.top
+    ctx.lineWidth = 4
+    ctx.lineCap = 'round'
+    ctx.lineJoin = 'round'
+    ctx.strokeStyle = '#0F172A'
+    ctx.beginPath()
+    ctx.moveTo(lastX, lastY)
+    ctx.lineTo(x, y)
+    ctx.stroke()
+    lastX = x
+    lastY = y
+  }
+
+  function clearSign() : void {
+    const ctx = renderingContext
+    if (ctx != null) {
+      ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height)
+    }
+    hasSign.value = false
+  }
+
+  function cancelSign() : void {
+    uni.navigateBack()
+  }
+
+  function confirmSign() : void {
+    const ctx = renderingContext
+    if (!hasSign.value || ctx == null) {
+      errorMsg.value = '请先手写签名后再确认'
+      return
+    }
+    try {
+      const base64 : string = ctx.canvas.toDataURL('image/png')
+      if (base64.length == 0) {
+        errorMsg.value = '签名导出失败，请重新手写'
+        return
+      }
+      uni.setStorageSync('bus_sign_base64', base64)
+      uni.navigateBack()
+    } catch (e : any) {
+      errorMsg.value = '签名导出失败：' + (e.message ?? '未知错误')
+    }
+  }
+</script>
+
+<template>
+  <view class="sign-page">
+    <text class="sign-title">手写签名</text>
+    <text class="hint">请在下方白色区域手写签名，完成后点「确认签名」</text>
+    <text v-if="errorMsg.length > 0" class="err">{{ errorMsg }}</text>
+    <canvas id="signCanvas" class="sign" @ready="onCanvasReady"
+      @touchstart="touchStart" @touchmove="touchMove"></canvas>
+    <text class="btn-link" @click="clearSign">清除重签</text>
+    <view class="btn-row">
+      <button class="btn-ghost" @click="cancelSign">取消</button>
+      <button class="btn-primary" @click="confirmSign">确认签名</button>
+    </view>
+  </view>
+</template>
+
+<style>
+  .sign-page { flex: 1; padding: 36rpx; background-color: #F8FAFC; }
+  .sign-title { display: flex; font-size: 36rpx; font-weight: 700; color: #0F172A; }
+  .hint { display: flex; margin-top: 12rpx; font-size: 24rpx; color: #64748B; }
+  .err { display: flex; margin-top: 16rpx; padding: 14rpx; background-color: #FEF2F2; color: #DC2626; border-radius: 10rpx; font-size: 22rpx; }
+  .sign { width: 100%; height: 620rpx; margin-top: 28rpx; background-color: #FFFFFF; border: 4rpx dashed #CBD5E1; border-radius: 12rpx; }
+  .btn-link { display: flex; text-align: right; color: #2563EB; font-size: 22rpx; margin-top: 16rpx; }
+  .btn-row { display: flex; margin-top: 20rpx; }
+  .btn-primary { flex: 1; background-color: #2563EB; color: #FFFFFF; border-radius: 14rpx; font-size: 28rpx; }
+  .btn-ghost { flex: 1; margin-right: 16rpx; background-color: #FFFFFF; color: #334155; border: 2rpx solid #CBD5E1; border-radius: 14rpx; font-size: 26rpx; }
+</style>

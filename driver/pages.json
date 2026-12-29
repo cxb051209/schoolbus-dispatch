@@ -3,6 +3,7 @@
     { "path": "pages/login/login", "style": { "navigationBarTitleText": "司机登录" } },
     { "path": "pages/tasks/tasks", "style": { "navigationBarTitleText": "我的接送任务" } },
     { "path": "pages/task-detail/task-detail", "style": { "navigationBarTitleText": "任务执行" } },
+    { "path": "pages/sign/sign", "style": { "navigationBarTitleText": "手写签名" } },
     { "path": "pages/ai/ai", "style": { "navigationBarTitleText": "AI 智能查询" } },
     { "path": "pages/mine/mine", "style": { "navigationBarTitleText": "我的" } }
   ],
