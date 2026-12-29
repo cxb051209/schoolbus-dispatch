@@ -78,10 +78,13 @@ const TOOLS = [
 async function callDatabaseApi(
   endpoint: string,
   token: string,
-  port: number
+  port: number,
+  cookie: string
 ): Promise<Record<string, unknown>> {
   const url = `http://127.0.0.1:${port}/api${endpoint}`;
-  const resp = await fetch(url, { headers: { Authorization: `Bearer ${token}`, 'X-Auth-Token': token } });
+  const headers: Record<string, string> = { Authorization: `Bearer ${token}`, 'X-Auth-Token': token };
+  if (cookie) headers.Cookie = cookie;
+  const resp = await fetch(url, { headers });
   return (await resp.json()) as Record<string, unknown>;
 }
 
@@ -89,7 +92,8 @@ async function executeTool(
   name: string,
   args: Record<string, unknown>,
   token: string,
-  port: number
+  port: number,
+  cookie: string
 ): Promise<{ endpoint: string; data: Record<string, unknown>; summary: string; tasks: unknown[] }> {
   let endpoint = '';
   let tasks: unknown[] = [];
@@ -101,33 +105,33 @@ async function executeTool(
       if (args.keyword) q.set('keyword', String(args.keyword));
       q.set('limit', String(args.limit || 20));
       endpoint = `/tasks?${q.toString()}`;
-      const data = await callDatabaseApi(endpoint, token, port);
+      const data = await callDatabaseApi(endpoint, token, port, cookie);
       tasks = (data.items as unknown[]) || [];
       summary = `查询到 ${tasks.length} 条任务`;
       return { endpoint, data, summary, tasks };
     }
     case 'get_task_detail': {
       endpoint = `/tasks/${Number(args.task_id)}`;
-      const data = await callDatabaseApi(endpoint, token, port);
+      const data = await callDatabaseApi(endpoint, token, port, cookie);
       tasks = data.id ? [data] : [];
       summary = data.id ? `任务 ${data.task_no} 详情` : '未找到该任务';
       return { endpoint, data, summary, tasks };
     }
     case 'get_alarms': {
       endpoint = '/alarms';
-      const data = await callDatabaseApi(endpoint, token, port);
+      const data = await callDatabaseApi(endpoint, token, port, cookie);
       summary = `查询到 ${((data.items as unknown[]) || []).length} 条偏离报警`;
       return { endpoint, data, summary, tasks };
     }
     case 'get_analytics': {
       endpoint = '/tasks/analytics/summary';
-      const data = await callDatabaseApi(endpoint, token, port);
+      const data = await callDatabaseApi(endpoint, token, port, cookie);
       summary = `任务总数 ${data.total}，完成率 ${data.completion_rate}%`;
       return { endpoint, data, summary, tasks };
     }
     case 'get_routes': {
       endpoint = '/routes';
-      const data = await callDatabaseApi(endpoint, token, port);
+      const data = await callDatabaseApi(endpoint, token, port, cookie);
       summary = `查询到 ${((data.items as unknown[]) || []).length} 条路线`;
       return { endpoint, data, summary, tasks };
     }
@@ -192,7 +196,8 @@ export async function runAgent(
   question: string,
   token: string,
   port: number,
-  user: AuthUser
+  user: AuthUser,
+  cookie: string = ''
 ): Promise<AgentResult> {
   const toolCalls: ToolCallRecord[] = [];
   const collected: Array<{ endpoint: string; data: Record<string, unknown>; tasks: unknown[] }> = [];
@@ -230,7 +235,7 @@ export async function runAgent(
           messages.push({ role: 'assistant', content: msg.content || '', tool_calls: msg.tool_calls });
           for (const call of msg.tool_calls) {
             const args = JSON.parse(call.function.arguments || '{}') as Record<string, unknown>;
-            const res = await executeTool(call.function.name, args, token, port);
+            const res = await executeTool(call.function.name, args, token, port, cookie);
             toolCalls.push({ name: call.function.name, arguments: args, endpoint: res.endpoint, summary: res.summary });
             collected.push(res);
             messages.push({ role: 'tool', tool_call_id: call.id, content: JSON.stringify(res.data).slice(0, 6000) });
@@ -271,7 +276,7 @@ export async function runAgent(
   if (!plan.length) plan.push({ name: 'query_tasks', args: { status: 'all', limit: 20 } });
 
   for (const step of plan) {
-    const res = await executeTool(step.name, step.args, token, port);
+    const res = await executeTool(step.name, step.args, token, port, cookie);
     toolCalls.push({ name: step.name, arguments: step.args, endpoint: res.endpoint, summary: res.summary });
     collected.push(res);
   }

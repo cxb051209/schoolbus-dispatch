@@ -38,7 +38,7 @@ app.post('/api/agent/query', authRequired, async (req, res) => {
   }
   const token = (req.headers.authorization || '').replace(/^Bearer\s+/, '');
   try {
-    const result = await runAgent(question, token, PORT, req.user!);
+    const result = await runAgent(question, token, PORT, req.user!, req.headers.cookie || '');
     db.prepare('INSERT INTO agent_logs (user_id, question, answer, tool_calls_json) VALUES (?,?,?,?)').run(
       req.user!.id,
       question,

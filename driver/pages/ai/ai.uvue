@@ -40,7 +40,7 @@
       <text class="sub">大模型 Agent 调用数据库 API 查询本人任务</text>
     </view>
 
-    <scroll-view scroll-y class="chat">
+    <scroll-view direction="vertical" class="chat">
       <view v-for="(m, i) in messages" :key="i" class="bubble-row" :class="m.role == 'user' ? 'right' : 'left'">
         <view class="bubble" :class="m.role == 'user' ? 'mine' : 'theirs'">
           <text>{{ m.text }}</text>

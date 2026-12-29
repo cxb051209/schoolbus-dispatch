@@ -40,7 +40,7 @@
 </script>
 
 <template>
-  <view class="page">
+  <scroll-view direction="vertical" class="page">
     <view class="brand">
       <view class="logo">校</view>
       <view>
@@ -67,11 +67,11 @@
         <text class="chip" @click="quickFill('driver4')">driver4</text>
       </view>
     </view>
-  </view>
+  </scroll-view>
 </template>
 
 <style>
-  .page { padding: 64rpx 40rpx; height: 100%; background-color: #FFFFFF; }
+  .page { padding: 64rpx 40rpx; flex: 1; background-color: #FFFFFF; }
   .brand { display: flex; align-items: center; margin-bottom: 64rpx; }
   .logo { width: 88rpx; height: 88rpx; border-radius: 20rpx; background-color: #2563EB; color: #FFFFFF; font-size: 44rpx; font-weight: 700; text-align: center; line-height: 88rpx; }
   .title { display: flex; font-size: 36rpx; font-weight: 700; color: #0F172A; }

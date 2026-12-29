@@ -41,7 +41,7 @@
 </script>
 
 <template>
-  <view class="page">
+  <scroll-view direction="vertical" class="page">
     <view class="header">
       <view class="avatar">司</view>
       <view>
@@ -59,11 +59,11 @@
       <text v-if="logs.length == 0" class="desc">暂无查询记录</text>
     </view>
     <button class="logout" @click="logout">退出登录</button>
-  </view>
+  </scroll-view>
 </template>
 
 <style>
-  .page { height: 100%; background-color: #F8FAFC; padding-bottom: 40rpx; }
+  .page { flex: 1; background-color: #F8FAFC; padding-bottom: 40rpx; }
   .header { display: flex; align-items: center; background-color: #2563EB; padding: 48rpx 32rpx 64rpx; color: #FFFFFF; }
   .avatar { width: 96rpx; height: 96rpx; border-radius: 48rpx; background-color: rgba(255,255,255,0.22); line-height: 96rpx; text-align: center; font-size: 40rpx; }
   .name { display: flex; font-size: 34rpx; font-weight: 700; }

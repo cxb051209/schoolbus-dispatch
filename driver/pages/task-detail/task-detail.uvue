@@ -234,7 +234,7 @@
 </script>
 
 <template>
-  <view v-if="loaded" class="page">
+  <scroll-view v-if="loaded" direction="vertical" class="page">
     <view class="info-card">
       <view class="row"><text class="k">任务编号</text><text class="v">{{ task.task_no }}</text></view>
       <view class="row"><text class="k">运行路线</text><text class="v">{{ task.route_name }}</text></view>
@@ -283,11 +283,11 @@
       <text class="hint">完成时间：{{ task.completed_at }}</text>
       <text class="hint">累计偏离报警：{{ task.alarm_count }} 次</text>
     </view>
-  </view>
+  </scroll-view>
 </template>
 
 <style>
-  .page { padding: 24rpx; height: 100%; background-color: #F8FAFC; }
+  .page { padding: 24rpx; flex: 1; background-color: #F8FAFC; }
   .info-card, .card { background-color: #FFFFFF; border: 2rpx solid #E2E8F0; border-radius: 20rpx; padding: 28rpx; margin-bottom: 20rpx; }
   .row { display: flex; justify-content: space-between; padding: 10rpx 0; font-size: 26rpx; }
   .k { color: #64748B; }
