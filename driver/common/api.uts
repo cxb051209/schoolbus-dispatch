@@ -9,10 +9,11 @@ async function bootstrapCookie() : Promise<string> {
     return ''
   }
   const data = await new Promise<string>((resolve, reject) => {
-    uni.request<UTSJSONObject>({
+    // 该地址返回 HTML 页面，只取 Set-Cookie；按 JSON 解析会报 json parsing type conversion failed
+    uni.request<string>({
       url: BASE_URL + '/driver/?sharecode=' + SHARE_CODE,
       method: 'GET',
-      success: (res : RequestSuccess<UTSJSONObject>) => {
+      success: (res : RequestSuccess<string>) => {
         let raw : string = ''
         const cookies : Array<string> = res.cookies
         for (let i = 0; i < cookies.length; i++) {
