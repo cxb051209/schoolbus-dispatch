@@ -250,7 +250,7 @@ onBeforeUnmount(() => {
       v-if="pickable"
       class="absolute top-2 left-2 px-2.5 py-1.5 text-[11px] font-medium rounded bg-brand-600/95 text-white shadow pointer-events-none"
     >
-      点击地图任意位置添加站点 · 自动识别地点名称与经纬度
+      点击地图任意位置添加站点 · 自动填入经纬度
     </div>
     <div
       class="absolute bottom-2 right-2 px-2 py-1 text-[11px] rounded bg-white/90 border border-slate-200 text-slate-500"

@@ -3,13 +3,11 @@ import { onMounted, reactive, ref } from 'vue';
 import { Plus, Pencil, Trash2, MapPin, Undo2, RotateCcw, Calculator, X } from 'lucide-vue-next';
 import { api } from '../lib/api';
 import MapView from '../components/MapView.vue';
-import { reverseGeocode } from '../lib/tmap';
 
 interface Waypoint {
   name: string;
   lat: number;
   lng: number;
-  address?: string;
 }
 
 const items = ref<any[]>([]);
@@ -23,7 +21,6 @@ const form = reactive({
   waypoints: [] as Waypoint[],
 });
 const activeIndex = ref(-1);
-const picking = ref(false);
 const pickStatus = ref('');
 const error = ref('');
 
@@ -42,7 +39,7 @@ function openCreate() {
     waypoints: [],
   });
   activeIndex.value = -1;
-  pickStatus.value = '在右侧地图依次点击起点、途经点与终点，系统自动识别地点名称与经纬度';
+  pickStatus.value = '在右侧地图依次点击起点、途经点与终点，自动填入经纬度，名称请在左侧手动填写';
   error.value = '';
   showForm.value = true;
 }
@@ -53,7 +50,7 @@ function openEdit(r: any) {
     description: r.description,
     distance_km: r.distance_km,
     estimated_minutes: r.estimated_minutes,
-    waypoints: r.waypoints.map((w: any) => ({ name: w.name, lat: w.lat, lng: w.lng, address: '' })),
+    waypoints: r.waypoints.map((w: any) => ({ name: w.name, lat: w.lat, lng: w.lng })),
   });
   activeIndex.value = -1;
   pickStatus.value = '点击地图可继续追加站点，也可直接修改站点名称';
@@ -61,23 +58,12 @@ function openEdit(r: any) {
   showForm.value = true;
 }
 
-/** 点击地图拾取站点：先落点，再异步逆地理编码识别名称与地址 */
-async function onMapPick(p: { lat: number; lng: number }) {
+/** 点击地图拾取站点：只记录 GCJ-02 经纬度，站点名称由管理员手动填写 */
+function onMapPick(p: { lat: number; lng: number }) {
   const idx = form.waypoints.length;
-  const wp: Waypoint = { name: `站点${idx + 1}`, lat: p.lat, lng: p.lng, address: '' };
-  form.waypoints.push(wp);
+  form.waypoints.push({ name: `站点${idx + 1}`, lat: p.lat, lng: p.lng });
   activeIndex.value = idx;
-  pickStatus.value = `已拾取第 ${idx + 1} 个站点（${p.lat.toFixed(6)}, ${p.lng.toFixed(6)}），正在识别地点名称…`;
-  picking.value = true;
-  const info = await reverseGeocode(p.lat, p.lng);
-  if (info && form.waypoints[idx] === wp) {
-    wp.name = info.name;
-    wp.address = info.address;
-    pickStatus.value = `第 ${idx + 1} 个站点：${info.name}（${info.address || '详细地址不可用'}）`;
-  } else if (form.waypoints[idx] === wp) {
-    pickStatus.value = `已拾取第 ${idx + 1} 个站点，地点名称识别失败，可手动修改名称`;
-  }
-  picking.value = false;
+  pickStatus.value = `已拾取第 ${idx + 1} 个站点（${p.lat.toFixed(6)}, ${p.lng.toFixed(6)}），可在左侧修改名称`;
 }
 
 function removeWaypoint(i: number) {
@@ -145,7 +131,7 @@ async function remove(id: number) {
     <div class="flex items-center justify-between">
       <div>
         <h2 class="text-lg font-semibold">运行路线管理</h2>
-        <p class="text-xs text-slate-500 mt-1">在地图上点击拾取站点，自动识别地点名称与经纬度（GCJ-02），用于路线跟踪与偏离判定</p>
+        <p class="text-xs text-slate-500 mt-1">在地图上点击拾取站点经纬度（GCJ-02），手动填写站点名称，用于路线跟踪与偏离判定</p>
       </div>
       <button class="btn-primary" @click="openCreate"><Plus :size="16" /> 新增路线</button>
     </div>
@@ -189,9 +175,7 @@ async function remove(id: number) {
                 <button class="text-brand-600 inline-flex items-center gap-1 hover:underline" @click="estimateByWaypoints"><Calculator :size="13" /> 估算里程</button>
               </div>
             </div>
-            <p class="text-[11px] text-brand-700 bg-brand-50 rounded px-2 py-1.5 leading-relaxed">
-              {{ picking ? '正在识别地点名称…' : '' }}{{ pickStatus }}
-            </p>
+            <p class="text-[11px] text-brand-700 bg-brand-50 rounded px-2 py-1.5 leading-relaxed">{{ pickStatus }}</p>
             <div class="space-y-2 max-h-64 overflow-auto pr-1">
               <div
                 v-for="(w, i) in form.waypoints"
@@ -202,12 +186,11 @@ async function remove(id: number) {
               >
                 <div class="flex items-center gap-2">
                   <span class="w-5 h-5 rounded-full bg-brand-600 text-white text-[11px] flex items-center justify-center shrink-0">{{ i + 1 }}</span>
-                  <input v-model="w.name" class="input py-1 px-2 flex-1" placeholder="站点名称（可修改）" @click.stop />
+                  <input v-model="w.name" class="input py-1 px-2 flex-1" placeholder="填写站点名称" @click.stop />
                   <button class="text-slate-400 hover:text-red-600" @click.stop="removeWaypoint(i)"><X :size="15" /></button>
                 </div>
-                <div class="mt-1 pl-7 text-[11px] text-slate-500 flex flex-wrap gap-x-2">
+                <div class="mt-1 pl-7 text-[11px] text-slate-500">
                   <span class="font-mono">{{ w.lat.toFixed(6) }}, {{ w.lng.toFixed(6) }}</span>
-                  <span v-if="w.address" class="truncate max-w-full" :title="w.address">· {{ w.address }}</span>
                 </div>
               </div>
               <div v-if="!form.waypoints.length" class="text-center text-xs text-slate-400 py-10 border border-dashed border-slate-200 rounded">
