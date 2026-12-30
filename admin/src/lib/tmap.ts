@@ -55,7 +55,7 @@ export async function reverseGeocode(lat: number, lng: number): Promise<PickAddr
   try {
     const geocoder = new TMap.service.Geocoder();
     const res = await geocoder.getAddress({ location: new TMap.LatLng(lat, lng) });
-    const r = res?.result || res?.data?.[0]?.result || res?.data?.[0] || res?.data || {};
+    const r = res?.result || res?.result?.result || res?.data?.result || res?.data?.[0]?.result || res?.data?.[0] || res?.data || {};
     const ref = r.address_reference || {};
     const address = String(r.address || r.formatted_addresses?.recommend || '');
     const poi = String(
